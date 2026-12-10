@@ -1,7 +1,42 @@
-# Rules for working on MemoChat
+# Rules for working on MemoChat (this repository is PUBLIC)
 
+Reply to the user in Czech. The user is not a programmer: give GitHub steps one at a time and wait for "hotovo".
+How the app works and how a change is released: `README.md`.
+
+## Never
 - **The gambling thread ("Bet…", 🎲) was removed for good.** It must never come back: not among the default
   threads, not in tests, sample data, docs, commit messages or release notes. The owner asked for this explicitly.
   `scripts/build_sw.py` and the GitHub Actions workflow stop with an error if the word appears anywhere in the repository.
+- No personal data (real names, ages, family) and no secrets: signing key (`*.jks`), keystore password, GitHub token,
+  pairing code (8 words). The key lives only in Secrets `MEMOCHAT_KEYSTORE` (base64) and `MEMOCHAT_KEYSTORE_PASSWORD`;
+  another key = the update does not install over the old app. The workflow checks for keys and tokens.
+
+## Build and release
+- No build step: `index.html`, `css/app.css`, `js/app.js` (the whole app), `js/qr.js`. After every change
+  `python3 scripts/build_sw.py` regenerates `sw.js` (offline file list + version, so installed apps offer the update).
+  The hook `.claude/hooks/build.sh` runs it after every reply; the workflow fails when `sw.js` is out of date.
+  Edit `sw.js.template`, never `sw.js`.
+- New APK: raise `APP_VERSION` in `js/app.js` (1.7.4 → 1.7.5; versionCode is derived from it), push to `main`.
+  Actions builds the APK and releases `v<version>` with `memochat.apk` and `version.json`; installed apps offer it.
 - The default threads are: Inbox, Work, Home, Shopping, Ideas, Korean, Welsh, Claude, Copilot, AI general, NHL, Cycling, Skiing.
-- After every change run `python3 scripts/build_sw.py` (see README).
+- Every UI text exists in English and Czech: add it to both `T.en` and `T.cs` (`t('key')`).
+
+## Data and sync
+- State `S` = `{threads, notes, tombs, settings}` in IndexedDB (`Store`). Every change goes through `persist()`, which stamps
+  `updatedAt` (`stampChanges`, clock corrected to GitHub's) and schedules sync. After replacing data as a whole
+  (restore, sync) call `resetSigs()` so it is not stamped as changed.
+- Sync (block "Sync" in `js/app.js`, comment at its top): private mailbox repository of the user (Claude has no access
+  and must not get it), branch `mc-<12 hex>` per device with one encrypted file `state` (commit without parents),
+  attachments as pieces `a-<id>-<n>` ≤ 8 MiB, AES-256-GCM, HKDF salt `MemoChat sync v1`, 8 BIP39 words, QR `MEMOCHAT:` + words
+  (`js/qr.js`, `window.MemoQR`). Merge (`syncMerge`): per item the newer `updatedAt` wins, the losing text of a note
+  changed on both sides goes to its history, tombstones (`tombs`, kept `TOMB_DAYS`) keep deletions, a newer
+  "restore everywhere" mark (`epoch`) takes the other device's data whole. Language and appearance are not synced.
+  This is the reference protocol for Gorsaf, Želví sudoku, Moonlight Mart, Gamgol and Alaw (skill "synchronizace-pres-github").
+- Android background sync (`android/.../SyncCore.java`, `SyncJob.java`) uploads the package the web app prepared and
+  never merges. A change to the mailbox layout (branch, file names, pieces, `memochat-sync.json`) must be made in
+  `SyncCore.java` too.
+
+## Checking a change
+- There are no automated tests. At least: `node --check js/app.js` and `python3 scripts/build_sw.py`; then load the page
+  (`python3 -m http.server`) in Playwright and look at the changed screen. Never test against the real GitHub API.
+- The APK cannot be run here: say so and let the owner check it on the phone.

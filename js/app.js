@@ -334,6 +334,9 @@ Object.assign(T.cs,{
   restoreAllOk:'Obnoveno všude. Ostatní zařízení to převezmou při své další synchronizaci.',
   restoreAllLater:'Záloha obnovena tady. Na ostatní zařízení dorazí při další úspěšné synchronizaci.'
 });
+// an empty repository (created without a README) makes GitHub answer 409
+Object.assign(T.en,{ syncErrEmpty:'The repository is empty. Add a README file to it on GitHub, then try again.' });
+Object.assign(T.cs,{ syncErrEmpty:'Repozitář je prázdný. Přidej do něj na GitHubu soubor README a zkus to znovu.' });
 Object.assign(T.en,{ syncClock:(m,ahead)=>`This device's clock is ${m} min ${ahead?'ahead':'behind'}`,
   syncClockSub:'MemoChat corrects it for sync. Better: turn on "Set time automatically" in the system settings.' });
 Object.assign(T.cs,{ syncClock:(m,ahead)=>`Hodiny tohoto zařízení jdou o ${m} min ${ahead?'napřed':'pozadu'}`,
@@ -394,7 +397,7 @@ function nativeInfo(){ try{ return JSON.parse(NATIVE.info()); }catch(e){ return 
 function b64(u8){ let s=''; for(let i=0;i<u8.length;i+=0x8000) s+=String.fromCharCode.apply(null, u8.subarray(i,i+0x8000)); return btoa(s); }
 const DEFAULT_SETTINGS = {theme:null, lang:'en', lastBackup:null, nudgeSnooze:null, recent:[], welcome:false};
 
-const APP_VERSION = '1.7.4';
+const APP_VERSION = '1.7.5';
 const DEFAULT_THREADS = [
   ['Inbox','📥','gray',{system:'inbox',pinned:true}],['Work','💼','blue'],['Home','🏠','purple'],['Shopping','🛒','pink'],['Ideas','💡','indigo'],
   ['Korean','🇰🇷','teal'],['Welsh','🏴󠁧󠁢󠁷󠁬󠁳󠁿','teal'],['Claude','✳️','slate'],['Copilot','🧭','slate'],['AI general','🤖','slate'],
@@ -2371,7 +2374,7 @@ async function gh(token, method, path, body, raw){
       body: body ? JSON.stringify(body) : undefined});
   }catch(e){ throw new SyncError('offline'); }
   if(r.status===401) throw new SyncError('token', 401);
-  if(!r.ok){ let m=''; try{ m=String((await r.json()).message||''); }catch(e){} throw new SyncError(r.status===404?'notfound':r.status===403?'forbidden':'http', r.status, m.slice(0,200)); }
+  if(!r.ok){ let m=''; try{ m=String((await r.json()).message||''); }catch(e){} throw new SyncError(r.status===404?'notfound':r.status===403?'forbidden':r.status===409?'empty':'http', r.status, m.slice(0,200)); }
   if(raw) return new Uint8Array(await r.arrayBuffer());
   if(r.status===204) return null;
   try{ return await r.json(); }catch(e){ throw new SyncError('http', r.status, 'json'); }
@@ -2668,7 +2671,7 @@ async function syncNow(manual, opt={}){
   }
   if(ok) setTimeout(()=>syncHandOver(false), 0);   // the background job starts from the merged state
   if(ok && manual) snack(damaged ? t('syncErrDamaged') : t('syncDone'));
-  else if(!ok && (manual || ['token','notfound','forbidden','public'].includes(cfg.lastError)))
+  else if(!ok && (manual || ['token','notfound','forbidden','public','empty'].includes(cfg.lastError)))
     snack(syncErrText(cfg.lastError), manual || ui.left==='settings' ? null : t('settings'), ()=>goLeft('settings'), 10000);
   return ok;
 }
@@ -2678,13 +2681,14 @@ function syncErrText(k){
   if(k==='token') return t('syncErrToken');
   if(k==='notfound' || k==='forbidden') return t('syncErrRepo');
   if(k==='public') return t('syncErrPublic');
+  if(k==='empty') return t('syncErrEmpty');
   if(k==='damaged' || k==='meta') return t('syncErrDamaged');
   if(k.startsWith('http')) return t('syncErrHttp', k.slice(5)||'?');
   return t('syncErrOther');
 }
 // automatic: when the app opens or comes back, every syncFg().poll while it is open, and syncFg().soon after a change.
 // After a failure: wait at least 5 min (offline, server) or SYNC_RETRY (token or repository problem, which shows a message).
-function syncHardErr(){ return ['token','notfound','forbidden','public'].includes(syncCfg && syncCfg.lastError); }
+function syncHardErr(){ return ['token','notfound','forbidden','public','empty'].includes(syncCfg && syncCfg.lastError); }
 function syncMaybe(gap=SYNC_AGAIN){
   if(!syncOn() || syncBusy || navigator.onLine===false) return;
   const now=Date.now(), bg=syncBgInfo();

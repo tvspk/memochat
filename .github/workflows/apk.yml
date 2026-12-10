@@ -44,6 +44,20 @@ jobs:
           distribution: temurin
           java-version: '17'
 
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+
+      - name: Test tools (Playwright with Chromium)
+        run: |
+          python3 -m pip install -q playwright==1.63.0 cryptography
+          python3 -m playwright install --with-deps chromium
+
+      - name: Tests (sync between devices, Android background sync)
+        run: |
+          python3 -u testy/test_sync.py
+          python3 -u testy/test_synccore.py
+
       - name: Build APK
         env:
           MC_KEYSTORE: ${{ secrets.MEMOCHAT_KEYSTORE }}

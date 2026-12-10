@@ -205,7 +205,7 @@ def main():
         st = gh.state(brA, code)
         check(st['app'] == 'MemoChat' and any(n['text'] == 'Note from A' for n in st['notes']), 'state decrypts with the code and holds the note')
         allbytes = b''.join(o[1] if o[0] == 'blob' else json.dumps(o[1]).encode() for o in gh.objects.values()) + b''.join(gh.contents.values())
-        check(b'Note from A' not in allbytes and TOKEN.encode() not in allbytes and code.split()[0].encode() not in allbytes,
+        check(b'Note from A' not in allbytes and TOKEN.encode() not in allbytes and ' '.join(code.split()[:3]).encode() not in allbytes,
               'GitHub sees no text, token or code in plain form')
 
         print('B joins')

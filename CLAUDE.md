@@ -16,7 +16,7 @@ How the app works and how a change is released: `README.md`.
   `python3 scripts/build_sw.py` regenerates `sw.js` (offline file list + version, so installed apps offer the update).
   The hook `.claude/hooks/build.sh` runs it after every reply; the workflow fails when `sw.js` is out of date.
   Edit `sw.js.template`, never `sw.js`.
-- New APK: raise `APP_VERSION` in `js/app.js` (1.7.4 → 1.7.5; versionCode is derived from it), push to `main`.
+- New APK: raise `APP_VERSION` in `js/app.js` (1.7.5 → 1.7.6; versionCode is derived from it), push to `main`.
   Actions builds the APK and releases `v<version>` with `memochat.apk` and `version.json`; installed apps offer it.
 - The default threads are: Inbox, Work, Home, Shopping, Ideas, Korean, Welsh, Claude, Copilot, AI general, NHL, Cycling, Skiing.
 - Every UI text exists in English and Czech: add it to both `T.en` and `T.cs` (`t('key')`).
@@ -37,6 +37,11 @@ How the app works and how a change is released: `README.md`.
   `SyncCore.java` too.
 
 ## Checking a change
-- There are no automated tests. At least: `node --check js/app.js` and `python3 scripts/build_sw.py`; then load the page
-  (`python3 -m http.server`) in Playwright and look at the changed screen. Never test against the real GitHub API.
+- `node --check js/app.js`, then the tests (fake GitHub, never the real API):
+  - `python3 -u testy/test_sync.py > /tmp/t.log` – sync between 3 devices (setup, join, notes, edits on both sides,
+    Trash, deleted forever, attachments in pieces, errors) and `syncMerge` directly. Uses the test hook `window.__mc`
+    (only when the page is loaded with `window.__MC_TEST__`, see the end of `js/app.js`).
+  - `python3 -u testy/test_synccore.py` – Android background sync (`SyncCore.java`) on a computer (javac/java;
+    org.json is a small test-only stand-in in `testy/java/org/json`, the app uses Android's).
+  - Other screens: load the page (`python3 -m http.server`) in Playwright and look at the changed screen.
 - The APK cannot be run here: say so and let the owner check it on the phone.

@@ -124,6 +124,9 @@ svg{flex:none}
 .note .body{flex:1;min-width:0;display:flex;flex-direction:column;gap:6px}
 .note .txt{margin:0;font-size:var(--fs);line-height:1.45;white-space:pre-wrap;overflow-wrap:anywhere}
 .note .txt a{word-break:break-all}
+/* long note folded to 10 lines (Show more / Show less) */
+.note .txt.fold{display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:10;line-clamp:10;overflow:hidden}
+.note .more{display:block;align-self:flex-start;text-align:left;margin:4px 0 0;padding:2px 0;background:none;border:0;color:var(--accent);font:inherit;font-size:calc(var(--fs)*.92);font-weight:600;cursor:pointer}
 .smcap{font-family:'EB Garamond',serif;font-variant:small-caps;font-size:1.15em;letter-spacing:.04em;color:#2B4C7E;font-weight:600;line-height:1}
 .note .meta{display:flex;justify-content:flex-end;align-items:center;gap:6px;font-size:12px;color:var(--muted);clear:both}
 .note .meta .edited{cursor:pointer;text-decoration:underline dotted;text-underline-offset:2px}

@@ -47,7 +47,7 @@ repository of your own (e.g. `memochat-sync`), used as an encrypted mailbox:
 | `manifest.webmanifest` | install metadata |
 | `sw.js.template` → `sw.js` | service worker (offline cache, updates) |
 | `scripts/build_sw.py` | regenerates `sw.js` |
-| `testy/` | tests: `test_sync.py` (sync, fake GitHub), `test_synccore.py` (Android background sync on a computer) |
+| `testy/` | tests: `test_sync.py` (sync, fake GitHub), `test_synccore.py` (Android background sync on a computer), `test_notes.py` (long notes fold) |
 
 ## Android app (APK)
 

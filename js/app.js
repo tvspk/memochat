@@ -115,7 +115,7 @@ const T = {
     selected:n=>`${n} selected`, newThread:'New thread', editThread:'Edit thread', name:'Name', emoji:'Emoji', color:'Colour',
     create:'Create', pinThread:'Pin thread', unpinThread:'Unpin thread', archive:'Archive', unarchive:'Unarchive',
     deleteThread:'Delete thread', hideDone:'Hide done', showDone:'Show done', filterPri:'Filter by priority', selectNotes:'Select notes',
-    hiddenDone:n=>`${n} done hidden`, show:'Show', clear:'Clear', all:'All',
+    hiddenDone:n=>`${n} done hidden`, show:'Show', clear:'Clear', all:'All', readMore:'Show more', readLess:'Show less',
     archived:'Archived', archivedThread:'This thread is archived (read-only).', trash:'Trash', settings:'Backup & settings',
     searchPh:'Search notes and threads', searchIn:n=>`Search in ${n}`, allThreads:'All threads', thisThread:n=>`Only ${n}`,
     inclDone:'Include done', resThreads:'Threads', resNotes:'Notes', noRes:'Nothing found.', typeToSearch:'Type to search across all your notes.',
@@ -167,7 +167,7 @@ const T = {
     selected:n=>`Vybráno: ${n}`, newThread:'Nové vlákno', editThread:'Upravit vlákno', name:'Název', emoji:'Emoji', color:'Barva',
     create:'Vytvořit', pinThread:'Připnout vlákno', unpinThread:'Odepnout vlákno', archive:'Archivovat', unarchive:'Obnovit z archivu',
     deleteThread:'Smazat vlákno', hideDone:'Skrýt hotové', showDone:'Zobrazit hotové', filterPri:'Filtrovat podle priority', selectNotes:'Vybrat poznámky',
-    hiddenDone:n=>`Skryté hotové: ${n}`, show:'Zobrazit', clear:'Zrušit', all:'Vše',
+    hiddenDone:n=>`Skryté hotové: ${n}`, show:'Zobrazit', clear:'Zrušit', all:'Vše', readMore:'Zobrazit víc', readLess:'Zobrazit méně',
     archived:'Archiv', archivedThread:'Vlákno je v archivu (jen pro čtení).', trash:'Koš', settings:'Záloha a nastavení',
     searchPh:'Hledat v poznámkách a vláknech', searchIn:n=>`Hledat v ${n}`, allThreads:'Všechna vlákna', thisThread:n=>`Jen ${n}`,
     inclDone:'Včetně hotových', resThreads:'Vlákna', resNotes:'Poznámky', noRes:'Nic nenalezeno.', typeToSearch:'Piš a hledej ve všech poznámkách.',
@@ -397,7 +397,7 @@ function nativeInfo(){ try{ return JSON.parse(NATIVE.info()); }catch(e){ return 
 function b64(u8){ let s=''; for(let i=0;i<u8.length;i+=0x8000) s+=String.fromCharCode.apply(null, u8.subarray(i,i+0x8000)); return btoa(s); }
 const DEFAULT_SETTINGS = {theme:null, lang:'en', lastBackup:null, nudgeSnooze:null, recent:[], welcome:false};
 
-const APP_VERSION = '1.7.5';
+const APP_VERSION = '1.7.6';
 const DEFAULT_THREADS = [
   ['Inbox','📥','gray',{system:'inbox',pinned:true}],['Work','💼','blue'],['Home','🏠','purple'],['Shopping','🛒','pink'],['Ideas','💡','indigo'],
   ['Korean','🇰🇷','teal'],['Welsh','🏴󠁧󠁢󠁷󠁬󠁳󠁿','teal'],['Claude','✳️','slate'],['Copilot','🧭','slate'],['AI general','🤖','slate'],
@@ -696,6 +696,7 @@ const ui = {
   pinIdx:0,
   comp:{pri:1, mode:'text', photo:null, atts:[], editing:null},
   search:{q:'', scope:null, pri:new Set(), done:true, from:null},
+  open:new Set(),         // long notes the user unfolded (this session only)
 };
 let navDepth = 0;
 function pushNav(){ if(NATIVE) return; try{ history.pushState({mc:navDepth+1},''); navDepth++; }catch(e){} }
@@ -944,7 +945,12 @@ function renderMessages(toBottom){
   if(!liveNotes(th.id).length) h = `<div class="empty">${art('sword')}<div class="etitle">${t('emptyThreadT')}</div>${t('noNotes')}</div>`;
   if(th.hideDone && doneCount) h += `<div class="hiddeninfo">${I.eyeOff}<span>${t('hiddenDone',doneCount)}</span><button class="linkbtn" data-act="toggle-hide">${t('show')}</button></div>`;
   inner.innerHTML = h;
+  foldLong(inner);
   if(toBottom || nearBottom) box.scrollTop = box.scrollHeight; else box.scrollTop = prevTop;
+}
+// a folded text that fits anyway (wide screen, short lines) shows whole, without the button
+function foldLong(root){
+  root.querySelectorAll('.txt.fold').forEach(p=>{ if(p.clientHeight && p.scrollHeight <= p.clientHeight + 2){ p.classList.remove('fold'); const b=p.nextElementSibling; if(b && b.classList.contains('more')) b.remove(); } });
 }
 function noteHTML(n, dropcap){
   const sel = ui.selecting && ui.sel.has(n.id);
@@ -956,7 +962,11 @@ function noteHTML(n, dropcap){
     let txt = linkify(n.text);
     const m = dropcap && !n.photo && !(n.attachments||[]).some(a=>a.thumb) && n.text.match(/^([A-Za-zÀ-ž][^\s]*)([\s\S]*)$/);
     if(m && !/^(https?:|www\.)/i.test(n.text)){ txt = `<span class="smcap">${esc(m[1])}</span>` + linkify(m[2]); }
-    body += `<p class="txt">${txt}</p>`;
+    // long text folds to a few lines with "Show more", like other chat apps; whether it really overflows is measured after rendering (foldLong)
+    const long = n.text.length > 280 || n.text.split('\n').length > 8;
+    if(long && !ui.open.has(n.id)) body += `<p class="txt fold">${txt}</p><button class="more" data-act="more">${t('readMore')}</button>`;
+    else if(long) body += `<p class="txt">${txt}</p><button class="more" data-act="less">${t('readLess')}</button>`;
+    else body += `<p class="txt">${txt}</p>`;
   }
   // photo = small thumbnail beside the text; tap opens full size
   if(n.photo) body = `<div class="prow"><img class="photo" src="${n.photo}" alt="" data-act="view-photo">${body?`<div class="ptext">${body}</div>`:''}</div>`;
@@ -2183,8 +2193,17 @@ document.addEventListener('click', async e=>{
   const tr = e.target.closest('.trow[data-tid]');
   if(tr && !suppressClick) return openThread(tr.dataset.tid);
   const res = e.target.closest('.res[data-nid]');
-  if(res){ const n=note(res.dataset.nid); if(!n) return snack(t('notFound')); const th=thread(n.threadId); if(th.hideDone && n.done){ th.hideDone=false; } if(ui.filter) ui.filter=null; return openThread(n.threadId,{flash:[n.id]}); }
+  if(res){ const n=note(res.dataset.nid); if(!n) return snack(t('notFound')); const th=thread(n.threadId); if(th.hideDone && n.done){ th.hideDone=false; } if(ui.filter) ui.filter=null; ui.open.add(n.id);   /* a search hit may sit in the folded part */ return openThread(n.threadId,{flash:[n.id]}); }
 });
+
+/* "Show more" / "Show less" on a long note: in place, keeping the note where it is on screen */
+function toggleFold(id, btn){
+  const art=btn.closest('.note'), p=art && art.querySelector('.txt'); if(!p) return;
+  const open = btn.dataset.act==='more';
+  if(open) ui.open.add(id); else ui.open.delete(id);
+  p.classList.toggle('fold', !open); btn.dataset.act = open ? 'less' : 'more'; btn.textContent = t(open ? 'readLess' : 'readMore');
+  if(!open){ const r=art.getBoundingClientRect(); if(r.top < 0) art.scrollIntoView({block:'start'}); }
+}
 
 /* ---------- note gestures: tap, long-press, swipe, right-click ---------- */
 let g=null, suppressClick=false, lastMenuAt=0, lpPending=false;
@@ -2236,6 +2255,7 @@ R.addEventListener('click', e=>{
   if(e.target.closest('[data-act="view-photo"]')) return viewPhoto(note(id).photo);
   { const va=e.target.closest('[data-act="view-att"]'); if(va) return openAtt(id, va.dataset.aid); }
   if(e.target.closest('[data-act="history"]')) return showHistory(id);
+  { const mo=e.target.closest('[data-act="more"],[data-act="less"]'); if(mo){ e.preventDefault(); return toggleFold(id, mo); } }
   if(e.target.closest('[data-act="due"]') && !thread(note(id).threadId).archived) return dueMenu(id);
   if(e.target.closest('[data-act="goto-reply"]')) return gotoReply(id);
   // touch: a tap on the note opens its menu (holding it starts selecting); mouse: right-click / double-click

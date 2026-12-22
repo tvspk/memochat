@@ -53,11 +53,12 @@ jobs:
           python3 -m pip install -q playwright==1.63.0 cryptography
           python3 -m playwright install --with-deps chromium
 
-      - name: Tests (sync between devices, Android background sync, long notes)
+      - name: Tests (sync between devices, Android background sync, long notes, storage)
         run: |
           python3 -u testy/test_sync.py
           python3 -u testy/test_synccore.py
           python3 -u testy/test_notes.py
+          python3 -u testy/test_storage.py
 
       - name: Build APK
         env:

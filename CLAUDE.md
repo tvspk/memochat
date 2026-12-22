@@ -25,6 +25,9 @@ How the app works and how a change is released: `README.md`.
 - State `S` = `{threads, notes, tombs, settings}` in IndexedDB (`Store`). Every change goes through `persist()`, which stamps
   `updatedAt` (`stampChanges`, clock corrected to GitHub's) and schedules sync. After replacing data as a whole
   (restore, sync) call `resetSigs()` so it is not stamped as changed.
+- One window at a time: the newest window becomes the `owner` (in 'kv'), older ones save, hand over and show “Use here”.
+  `Store.save` refuses to write before the data was read (`Store.ready`) or when another window is the owner. If the data can't be
+  read, `boot` shows “Try again” and writes nothing; never fall back to `seed()` after an error. Save at once = `saveNow()`.
 - Sync (block "Sync" in `js/app.js`, comment at its top): private mailbox repository of the user (Claude has no access
   and must not get it), branch `mc-<12 hex>` per device with one encrypted file `state` (commit without parents),
   attachments as pieces `a-<id>-<n>` ≤ 8 MiB, AES-256-GCM, HKDF salt `MemoChat sync v1`, 8 BIP39 words, QR `MEMOCHAT:` + words
@@ -44,5 +47,6 @@ How the app works and how a change is released: `README.md`.
   - `python3 -u testy/test_synccore.py` – Android background sync (`SyncCore.java`) on a computer (javac/java;
     org.json is a small test-only stand-in in `testy/java/org/json`, the app uses Android's).
   - `python3 -u testy/test_notes.py` – long notes fold to 10 lines with Show more / Show less (`foldLong`, `ui.open`).
+  - `python3 -u testy/test_storage.py` – two windows, failed read at start, an edit just before leaving the app.
   - Other screens: load the page (`python3 -m http.server`) in Playwright and look at the changed screen.
 - The APK cannot be run here: say so and let the owner check it on the phone.

@@ -135,6 +135,8 @@ const T = {
     noDownload:'Downloads aren’t available here. Copy the content instead:', copyAll:'Copy all',
     about:'About', aboutText:'Prototype. Data is stored only in this browser on this device — use backups.', reset:'Reset demo data', confirmReset:'Delete all data and load the demo data again?',
     storageOff:'Storage is unavailable here — changes will be lost on reload.',
+    otherWinT:'MemoChat is open in another window', otherWin:'Only one window can be used at a time, so that no notes get overwritten. Everything written here has been handed over.', useHere:'Use here',
+    loadFailT:'Notes could not be loaded', loadFail:'The storage of this device did not answer. Nothing has been overwritten. Try again; if it does not help, close MemoChat completely and open it again.', tryAgain:'Try again',
     history:'Edit history', original:'Original', restoreVer:'Restore this version', restoredVer:'Version restored',
     emptyNote:'Write something first.', notFound:'Note no longer exists.', inboxLocked:'Inbox can’t be archived or deleted.',
     chooseThread:'Choose a thread on the left', chooseSub:'Notes are like messages to yourself.',
@@ -187,6 +189,8 @@ const T = {
     noDownload:'Stahování tu není dostupné. Zkopíruj obsah:', copyAll:'Kopírovat vše',
     about:'O aplikaci', aboutText:'Prototyp. Data jsou uložená jen v tomto prohlížeči na tomto zařízení — zálohuj.', reset:'Obnovit ukázková data', confirmReset:'Smazat všechna data a nahrát znovu ukázková?',
     storageOff:'Úložiště tu není dostupné — změny se po obnovení stránky ztratí.',
+    otherWinT:'MemoChat je otevřený v jiném okně', otherWin:'Používat jde vždy jen jedno okno, aby se poznámky nepřepsaly. Všechno, co je tu napsané, se předalo dál.', useHere:'Použít tady',
+    loadFailT:'Poznámky se nepodařilo načíst', loadFail:'Úložiště v zařízení neodpovědělo. Nic se nepřepsalo. Zkus to znovu; když to nepomůže, úplně MemoChat zavři a otevři ho znovu.', tryAgain:'Zkusit znovu',
     history:'Historie úprav', original:'Původní znění', restoreVer:'Obnovit tuto verzi', restoredVer:'Verze obnovena',
     emptyNote:'Nejdřív něco napiš.', notFound:'Poznámka už neexistuje.', inboxLocked:'Inbox nejde archivovat ani smazat.',
     chooseThread:'Vyber vlákno vlevo', chooseSub:'Poznámky jako zprávy sám sobě.',
@@ -397,7 +401,7 @@ function nativeInfo(){ try{ return JSON.parse(NATIVE.info()); }catch(e){ return 
 function b64(u8){ let s=''; for(let i=0;i<u8.length;i+=0x8000) s+=String.fromCharCode.apply(null, u8.subarray(i,i+0x8000)); return btoa(s); }
 const DEFAULT_SETTINGS = {theme:null, lang:'en', lastBackup:null, nudgeSnooze:null, recent:[], welcome:false};
 
-const APP_VERSION = '1.7.6';
+const APP_VERSION = '1.7.7';
 const DEFAULT_THREADS = [
   ['Inbox','📥','gray',{system:'inbox',pinned:true}],['Work','💼','blue'],['Home','🏠','purple'],['Shopping','🛒','pink'],['Ideas','💡','indigo'],
   ['Korean','🇰🇷','teal'],['Welsh','🏴󠁧󠁢󠁷󠁬󠁳󠁿','teal'],['Claude','✳️','slate'],['Copilot','🧭','slate'],['AI general','🤖','slate'],
@@ -485,25 +489,29 @@ function cleanTombs(v){
 }
 
 /* ---------- storage (IndexedDB → localStorage → memory) ---------- */
+/* Writing is allowed only after the saved data was read (`ready`) and only in the window that owns it (`owner` in 'kv' = WIN,
+   see "One window at a time"). Before that, or after another window took over, every write is refused. */
+const WIN = uid();
 const Store = {
-  mode:'memory', db:null,
+  mode:'memory', db:null, ready:false, closed:false,
+  // throws when the database exists but doesn't answer: never start with empty data over the real ones
   async init(){
+    let known=false; try{ known=localStorage.getItem('mc_idb')==='1'; }catch(e){}
     try{
       // v1: 'kv' (app state, pending share) · v2: + 'files' (attachment blobs, key = attachment id)
       this.db = await new Promise((res,rej)=>{ const r=indexedDB.open('memochat',2);
         r.onupgradeneeded=()=>{ const db=r.result; if(!db.objectStoreNames.contains('kv')) db.createObjectStore('kv'); if(!db.objectStoreNames.contains('files')) db.createObjectStore('files'); };
         r.onsuccess=()=>{ const db=r.result; db.onversionchange=()=>db.close(); res(db); }; r.onerror=()=>rej(r.error); setTimeout(()=>rej('timeout'),5000); });
-      this.mode='idb';
+      this.mode='idb'; try{ localStorage.setItem('mc_idb','1'); }catch(e){}
       try{ if(navigator.storage && navigator.storage.persist) navigator.storage.persist(); }catch(e){}
       return;
-    }catch(e){}
+    }catch(e){ if(known || e==='timeout') throw e; }
     try{ localStorage.setItem('mc_t','1'); localStorage.removeItem('mc_t'); this.mode='ls'; }catch(e){ this.mode='memory'; }
   },
+  // null = nothing saved yet (first start); throws when the data can't be read
   async load(){
-    try{
-      if(this.mode==='idb') return await new Promise((res,rej)=>{ const r=this.db.transaction('kv').objectStore('kv').get('state'); r.onsuccess=()=>res(r.result||null); r.onerror=()=>rej(r.error); });
-      if(this.mode==='ls'){ const s=localStorage.getItem('memochat_state'); return s?JSON.parse(s):null; }
-    }catch(e){}
+    if(this.mode==='idb') return await new Promise((res,rej)=>{ const tx=this.db.transaction('kv'), r=tx.objectStore('kv').get('state'); r.onsuccess=()=>res(r.result||null); r.onerror=()=>rej(r.error); tx.onabort=()=>rej(tx.error||new Error('abort')); });
+    if(this.mode==='ls'){ const s=localStorage.getItem('memochat_state'); return s?JSON.parse(s):null; }
     return null;
   },
   // read a value and delete it (used for content shared from other apps)
@@ -514,27 +522,91 @@ const Store = {
     catch(e){ return null; }
   },
   // attachment blobs (rejects on failure, e.g. device full)
-  _files(mode, fn){ return new Promise((res,rej)=>{ if(this.mode!=='idb') return rej(new Error('no-idb')); const tx=this.db.transaction('files',mode); let out;
+  _files(mode, fn){ return new Promise((res,rej)=>{ if(this.mode!=='idb' || (this.closed && mode!=='readonly')) return rej(new Error('no-idb')); const tx=this.db.transaction('files',mode); let out;
     const r=fn(tx.objectStore('files')); if(r) r.onsuccess=()=>{ out=r.result; }; tx.oncomplete=()=>res(out); tx.onerror=()=>rej(tx.error); tx.onabort=()=>rej(tx.error||new Error('abort')); }); },
   putFile(id, blob){ return this._files('readwrite', st=>st.put(blob, id)); },
   getFile(id){ return this._files('readonly', st=>st.get(id)); },
   fileKeys(){ return this._files('readonly', st=>st.getAllKeys()); },
   deleteFiles(ids){ return this._files('readwrite', st=>{ ids.forEach(id=>st.delete(id)); }); },
   // other values in 'kv' (sync settings); rejects on failure
-  _kv(mode, fn){ return new Promise((res,rej)=>{ if(this.mode!=='idb') return rej(new Error('no-idb')); const tx=this.db.transaction('kv',mode); let out;
+  _kv(mode, fn){ return new Promise((res,rej)=>{ if(this.mode!=='idb' || (this.closed && mode!=='readonly')) return rej(new Error('no-idb')); const tx=this.db.transaction('kv',mode); let out;
     const r=fn(tx.objectStore('kv')); if(r) r.onsuccess=()=>{ out=r.result; }; tx.oncomplete=()=>res(out); tx.onerror=()=>rej(tx.error); tx.onabort=()=>rej(tx.error||new Error('abort')); }); },
   kvGet(k){ return this._kv('readonly', st=>st.get(k)); },
   kvPut(k, v){ return this._kv('readwrite', st=>st.put(v, k)); },
   kvDel(k){ return this._kv('readwrite', st=>st.delete(k)); },
   async save(obj){
+    if(!this.ready || this.closed) return;
     try{
-      if(this.mode==='idb') return await new Promise((res,rej)=>{ const tx=this.db.transaction('kv','readwrite'); tx.objectStore('kv').put(obj,'state'); tx.oncomplete=()=>res(); tx.onerror=()=>rej(tx.error); });
+      if(this.mode==='idb'){
+        let lost=false;
+        await new Promise((res,rej)=>{ const tx=this.db.transaction('kv','readwrite'), st=tx.objectStore('kv');
+          st.put(obj,'state');            // both requests are queued at once, so a page being closed still finishes the save
+          const r=st.get('owner'); r.onsuccess=()=>{ if(r.result!==WIN){ lost=true; tx.abort(); } };
+          tx.oncomplete=()=>res(); tx.onerror=()=>rej(tx.error); tx.onabort=()=>lost ? res() : rej(tx.error||new Error('abort')); });
+        if(lost) windowClosed();
+        return;
+      }
       if(this.mode==='ls') localStorage.setItem('memochat_state', JSON.stringify(obj));
     }catch(e){ console.warn('save failed', e); }
   }
 };
 let saveTimer=null;
-function persist(){ clearTimeout(saveTimer); saveTimer=setTimeout(()=>{ stampChanges(); Store.save(S); nativeAlarms(); syncSoon(); },250); }
+function persist(){ clearTimeout(saveTimer); saveTimer=setTimeout(saveNow,100); }
+// save at once (also when the app is being left): the change gets its time (updatedAt) like any other, or sync would lose it
+function saveNow(){
+  clearTimeout(saveTimer); saveTimer=null;
+  if(!Store.ready || Store.closed) return Promise.resolve();
+  stampChanges(); const p=Store.save(S); nativeAlarms(); syncSoon(); return p;
+}
+
+/* ---------- one window at a time ----------
+   Every window keeps the whole state in memory, so two open windows would overwrite each other's notes. The newest window takes
+   over: it asks the others to save (BroadcastChannel), waits for them, and writes itself as the owner; Store.save checks the
+   owner in the same transaction, so a window that was asleep can't overwrite anything either. */
+const winBus = !NATIVE && 'BroadcastChannel' in window ? new BroadcastChannel('memochat-window') : null;
+let winFree=null;
+async function takeOver(){
+  if(Store.mode!=='idb') return;
+  if(winBus){
+    let others=true;
+    if(navigator.locks){
+      try{ others=((await navigator.locks.query()).held||[]).some(l=>l.name==='memochat-window'); }catch(e){}
+      navigator.locks.request('memochat-window', {mode:'shared'}, ()=>new Promise(res=>{ winFree=res; })).catch(()=>{});   // held until this window closes or is taken over
+    }
+    if(others) await new Promise(res=>{ const done=e=>{ if(e.data && e.data.saved===WIN) res(); }; winBus.addEventListener('message', done);
+      setTimeout(()=>{ winBus.removeEventListener('message', done); res(); }, 1500); winBus.postMessage({take:WIN}); });
+  }
+  await Store.kvPut('owner', WIN);
+  if(winBus) winBus.postMessage({owner:WIN});
+}
+if(winBus) winBus.addEventListener('message', async e=>{
+  const m=e.data||{};
+  if(m.take && m.take!==WIN && Store.ready && !Store.closed){ await saveNow(); windowClosed(); winBus.postMessage({saved:m.take}); }
+  else if(m.owner && m.owner!==WIN && Store.ready) windowClosed();
+});
+function windowClosed(){
+  if(Store.closed) return;
+  Store.closed=true; clearTimeout(saveTimer); if(winFree) winFree();
+  blockScreen('otherWinT','otherWin','useHere', ()=>{
+    // an unsent text goes along to the reloaded page
+    const i=$('#cInput'), text=i ? i.value : '';
+    try{ if(text.trim() && ui.threadId) sessionStorage.setItem('mc_draft', JSON.stringify({id:ui.threadId, text})); }catch(e){}
+    location.reload();
+  });
+}
+function draftBack(){
+  let d=null; try{ d=JSON.parse(sessionStorage.getItem('mc_draft')||'null'); sessionStorage.removeItem('mc_draft'); }catch(e){}
+  if(!d || typeof d.text!=='string' || !thread(d.id) || thread(d.id).archived) return;
+  openThread(d.id); const i=$('#cInput'); if(i){ i.value=d.text; autoGrow(i); updateSend(); }
+}
+// covers the whole app; the only way on is the button
+function blockScreen(title, text, button, fn){
+  $('#app').inert=true;
+  const ov=document.createElement('div'); ov.className='ov center blocked'; ov.style.zIndex=1000;
+  ov.innerHTML=`<div class="dlg" role="alertdialog" aria-modal="true"><h3>${t(title)}</h3><p>${t(text)}</p><div class="btns"><button class="btn primary">${t(button)}</button></div></div>`;
+  ov.querySelector('button').addEventListener('click', fn);
+  document.body.appendChild(ov);
+}
 /* every change to a thread or a note sets its updatedAt (used to merge devices when sync arrives);
    compares a light signature of each item with the one from the last save */
 const lastSig = new Map(); let sigReady=false;
@@ -1716,6 +1788,7 @@ async function copyAgenda(){
 }
 const alerted = new Set();
 function checkReminders(){
+  if(Store.closed) return;
   const now=Date.now();
   dueNotes().forEach(n=>{
     if(n.done) return;
@@ -2281,7 +2354,11 @@ setInterval(themeTick, 20000);
 document.addEventListener('visibilitychange',()=>{ if(document.visibilityState==='visible') themeTick(); });
 let wasWide=isWide();
 window.addEventListener('resize',()=>{ const w=isWide(); if(w!==wasWide){ wasWide=w; if(w && ui.threadId) ui.showThread=true; render(); } });
-document.addEventListener('visibilitychange',()=>{ if(document.visibilityState==='hidden'){ clearTimeout(saveTimer); Store.save(S); } });
+document.addEventListener('visibilitychange',()=>{
+  if(document.visibilityState==='hidden') saveNow();
+  else if(Store.ready && !Store.closed && Store.mode==='idb') Store.kvGet('owner').then(o=>{ if(o!==WIN) windowClosed(); }).catch(()=>{});   // slept through a takeover
+});
+window.addEventListener('pagehide', ()=>{ saveNow(); });
 
 /* =========================================================
    Sync: phone ↔ computer through the user's private GitHub repository ("mailbox")
@@ -2319,7 +2396,7 @@ let syncCfg = null;        // {repo, deviceId, branch, lastSync, lastAttempt, la
 let syncSec = null;        // {token, code}
 let syncKey = null;        // CryptoKey from the pairing code
 let syncBusy = false, syncProg = '';
-const syncOn = () => !!(syncCfg && syncSec && syncKey);
+const syncOn = () => !!(syncCfg && syncSec && syncKey) && !Store.closed;
 
 class SyncError extends Error { constructor(kind, status, detail){ super(kind); this.kind=kind; this.status=status||0; this.detail=detail||''; } }
 
@@ -2387,6 +2464,7 @@ async function syncSaveCfg(){ try{ if(syncCfg) await Store.kvPut('sync', syncCfg
 
 /* ---------- GitHub REST API (only api.github.com is allowed by the CSP) ---------- */
 async function gh(token, method, path, body, raw){
+  if(Store.closed) throw new SyncError('other');        // another window took over in the middle of a sync
   let r;
   try{
     r = await fetch(SYNC_API+path, {method, cache:'no-store', credentials:'omit', referrerPolicy:'no-referrer',
@@ -2979,8 +3057,14 @@ document.addEventListener('click', e=>{
 (async function boot(){
   S.settings = Object.assign({}, DEFAULT_SETTINGS);
   applyTheme();
-  await Store.init();
-  const saved = await Store.load();
+  let saved;
+  try{
+    await Store.init();
+    await takeOver();
+    for(let i=0; ; i++){ try{ saved = await Store.load(); break; }catch(e){ if(i>=2) throw e; await new Promise(r=>setTimeout(r,400)); } }
+    if(saved && !Array.isArray(saved.threads)) throw new Error('shape');
+  }catch(e){ console.warn('load failed', e); return blockScreen('loadFailT','loadFail','tryAgain', ()=>location.reload()); }
+  Store.ready=true;          // from now on the state may be written
   if(saved && Array.isArray(saved.threads)){ const c=sanitizeData(saved); S = {threads:c.threads, notes:c.notes, tombs:c.tombs, epoch:c.epoch, settings:Object.assign({}, DEFAULT_SETTINGS, c.settings)}; setTimeout(gcFiles, 8000); }
   else { S = seed(); persist(); }
   stampChanges();            // remembers the loaded state; anything purged below gets a tombstone
@@ -2989,6 +3073,7 @@ document.addEventListener('click', e=>{
   if(isWide()){ const inbox=S.threads.find(x=>x.system==='inbox'); ui.threadId=inbox.id; ui.showThread=true; }
   render();
   registerSW();
+  draftBack();
   handleLaunch();
   if(NATIVE) nativeBoot();
   syncBoot();
@@ -3048,7 +3133,7 @@ function registerSW(){
   if(NATIVE || !('serviceWorker' in navigator) || location.protocol==='file:') return;
   const hadController = !!navigator.serviceWorker.controller;
   let reloading = false;
-  navigator.serviceWorker.addEventListener('controllerchange', ()=>{ if(!hadController || reloading) return; reloading=true; clearTimeout(saveTimer); Store.save(S).finally(()=>location.reload()); });
+  navigator.serviceWorker.addEventListener('controllerchange', ()=>{ if(!hadController || reloading || Store.closed) return; reloading=true; saveNow().finally(()=>location.reload()); });
   navigator.serviceWorker.register('./sw.js').then(reg=>{
     const offer = w => snack(t('updateReady'), [{label:t('later')}, {label:t('reload'), fn:()=>w.postMessage('skipWaiting')}], 600000);
     if(reg.waiting && navigator.serviceWorker.controller) offer(reg.waiting);

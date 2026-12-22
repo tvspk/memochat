@@ -155,6 +155,7 @@ def open_setup(page, token, repo='memochat-sync'):
     wait(page, "!document.querySelector('.dlg')")          # an earlier dialog has gone (it fades out)
     page.click('[data-act=sync-setup]')
     wait(page, "document.querySelectorAll('#syTok').length === 1")
+    wait(page, "document.activeElement && document.activeElement.id === 'syTok'")   # the dialog focuses the field after 30 ms; filling earlier mixes the two fields
     page.locator('#syTok').last.fill(token); page.locator('#syRepo').last.fill(repo); page.locator('.dlg [data-x=ok]').last.click()
 
 def setup_err(page):

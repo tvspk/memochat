@@ -2463,19 +2463,25 @@ function syncCleanCfg(c){
 async function syncSaveCfg(){ try{ if(syncCfg) await Store.kvPut('sync', syncCfg); else await Store.kvDel('sync'); }catch(e){ console.warn('sync cfg', e); } }
 
 /* ---------- GitHub REST API (only api.github.com is allowed by the CSP) ---------- */
+// longest wait for one request: 1 min + the time a slow line (20 kB/s) needs for the data; big = up to 8 MiB can come down
+const ghLimit = (data, raw) => 60000 + (raw ? 420000 : (data||'').length/20);
 async function gh(token, method, path, body, raw){
   if(Store.closed) throw new SyncError('other');        // another window took over in the middle of a sync
+  const data = body ? JSON.stringify(body) : undefined, ac=new AbortController(), timer=setTimeout(()=>ac.abort(), ghLimit(data, raw));   // a dead connection must not block the sync forever
+  try{ return await ghDo(token, method, path, data, raw, ac.signal); } finally{ clearTimeout(timer); }
+}
+async function ghDo(token, method, path, data, raw, signal){
   let r;
   try{
-    r = await fetch(SYNC_API+path, {method, cache:'no-store', credentials:'omit', referrerPolicy:'no-referrer',
-      headers:Object.assign({Authorization:'Bearer '+token, Accept: raw ? 'application/vnd.github.raw+json' : 'application/vnd.github+json'}, body ? {'Content-Type':'application/json'} : {}),
-      body: body ? JSON.stringify(body) : undefined});
+    r = await fetch(SYNC_API+path, {method, signal, cache:'no-store', credentials:'omit', referrerPolicy:'no-referrer',
+      headers:Object.assign({Authorization:'Bearer '+token, Accept: raw ? 'application/vnd.github.raw+json' : 'application/vnd.github+json'}, data ? {'Content-Type':'application/json'} : {}),
+      body: data});
   }catch(e){ throw new SyncError('offline'); }
   if(r.status===401) throw new SyncError('token', 401);
   if(!r.ok){ let m=''; try{ m=String((await r.json()).message||''); }catch(e){} throw new SyncError(r.status===404?'notfound':r.status===403?'forbidden':r.status===409?'empty':'http', r.status, m.slice(0,200)); }
-  if(raw) return new Uint8Array(await r.arrayBuffer());
+  if(raw){ try{ return new Uint8Array(await r.arrayBuffer()); }catch(e){ throw new SyncError('offline'); } }      // cut off halfway: not damaged data
   if(r.status===204) return null;
-  try{ return await r.json(); }catch(e){ throw new SyncError('http', r.status, 'json'); }
+  try{ return await r.json(); }catch(e){ throw signal.aborted ? new SyncError('offline') : new SyncError('http', r.status, 'json'); }
 }
 // checks the token and the repository; returns "owner/name"
 async function syncCheckRepo(token, input){

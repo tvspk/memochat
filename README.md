@@ -11,6 +11,11 @@ Notes as a chat with yourself. An installable, offline-first web app (PWA) for A
 - Long-press the app icon for shortcuts: Inbox, Work, Search.
 - Tasks: the calendar icon → Tasks shows unfinished checklists, dated notes and higher-priority notes from all threads,
   by date or by priority.
+- Expenses (optional, ⋮ → Backup & settings → Expenses thread): write `food 250` or `rest 500 hoe` in the Expenses
+  thread, one expense per line, optionally with a date first (`8.12. travel 120`). Fixed categories food, treats, travel,
+  subs, care, pals, film, bike, tribe, rent, rest; any unique start of the name works (`s`, `foo`, `tra`). The thread shows
+  totals per day and month; the chart icon opens a monthly summary and exports a month, a year or everything to Excel
+  (.xlsx: Overview by day, Entries, Summary with formulas; notes of categories other than rest are cell comments).
 - Tap a note for its menu (Reply, Edit, Move…); hold it to select several notes.
 - Appearance can follow the time of day (dark from 20:01 to 7:59).
 

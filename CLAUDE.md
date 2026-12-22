@@ -19,6 +19,8 @@ How the app works and how a change is released: `README.md`.
 - New APK: raise `APP_VERSION` in `js/app.js` (1.7.6 → 1.7.7; versionCode is derived from it), push to `main`.
   Actions builds the APK and releases `v<version>` with `memochat.apk` and `version.json`; installed apps offer it.
 - The default threads are: Inbox, Work, Home, Shopping, Ideas, Korean, Welsh, Claude, Copilot, AI general, NHL, Cycling, Skiing.
+- Expenses (block "Expenses" in `js/app.js`): a thread with `kind:'expenses'` (one only, merged in `syncMerge` like the Inbox);
+  expenses are parsed from the notes' text each time, nothing extra is stored. Categories are fixed (`EXP_CATS`).
 - Every UI text exists in English and Czech: add it to both `T.en` and `T.cs` (`t('key')`).
 
 ## Data and sync
@@ -47,6 +49,8 @@ How the app works and how a change is released: `README.md`.
   - `python3 -u testy/test_synccore.py` – Android background sync (`SyncCore.java`) on a computer (javac/java;
     org.json is a small test-only stand-in in `testy/java/org/json`, the app uses Android's).
   - `python3 -u testy/test_notes.py` – long notes fold to 10 lines with Show more / Show less (`foldLong`, `ui.open`).
+  - `python3 -u testy/test_expenses.py` – expenses thread: parsing, warnings, bubbles, totals, summary, XLSX export
+    (openpyxl; recalculated by LibreOffice when installed).
   - `python3 -u testy/test_storage.py` – two windows, failed read at start, an edit just before leaving the app.
   - Other screens: load the page (`python3 -m http.server`) in Playwright and look at the changed screen.
 - The APK cannot be run here: say so and let the owner check it on the phone.

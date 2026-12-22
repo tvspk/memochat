@@ -377,3 +377,30 @@ mark{background:color-mix(in srgb,var(--gold) 45%,transparent);color:inherit;bor
 .it.wrapseg{flex-wrap:wrap;row-gap:8px}
 .it.wrapseg .grow{min-width:max-content}
 .it.wrapseg .seg{margin-left:auto}
+/* expenses thread */
+.expbar{display:flex;flex-wrap:wrap;gap:4px 12px;padding:7px 16px;border-bottom:1px solid var(--line);font-size:13px;color:var(--soft);cursor:pointer;flex:none;background:var(--bg);user-select:none}
+.expbar b{font-weight:600;color:var(--accent)}
+.expbar.folded{color:var(--muted);gap:8px}
+.expcat{white-space:nowrap}
+.note .exp{display:flex;align-items:baseline;gap:6px;flex-wrap:wrap;font-size:var(--fs);line-height:1.45}
+.note .exp + .exp{margin-top:2px}
+.note .exp b{font-weight:600}
+.note .exp .ea{font-weight:600;color:var(--accent);font-variant-numeric:tabular-nums}
+.note .exp .en{color:var(--soft)}
+.note .exp .ed{color:var(--muted);font-size:12px}
+.note .exp.bad{color:var(--p3, #C62828)}
+.note .exp.bad .en{color:inherit}
+.note .exp.bad small{font-size:12px;opacity:.85}
+.expsug{display:flex;gap:6px;flex-wrap:wrap;padding:2px 4px 6px}
+.expsug button{border:1px solid var(--card-bd);background:var(--card);color:var(--fg);border-radius:16px;padding:5px 12px;font:inherit;font-size:14px;cursor:pointer}
+.expsum{min-width:min(340px,90vw)}
+.expnav{display:flex;align-items:center;justify-content:space-between;gap:8px}
+.expnav h3{margin:0;flex:1;text-align:center}
+.expnav .ib{font-size:22px;color:var(--accent)}
+.exptab{width:100%;border-collapse:collapse;margin:10px 0 4px;font-size:15px}
+.exptab td{padding:4px 2px;border-bottom:1px solid var(--line)}
+.exptab td.num{text-align:right;font-variant-numeric:tabular-nums;white-space:nowrap}
+.exptab td.dlt{font-size:12px;color:var(--muted);padding-left:10px}
+.exptab tr.zero td{color:var(--muted)}
+.exptab tr.tot td{font-weight:700;border-bottom:0;border-top:2px solid var(--line)}
+.expbtns{flex-wrap:wrap}

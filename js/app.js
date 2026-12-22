@@ -75,6 +75,7 @@ const I = {
   eyeOff: sv('<path d="M3 3l18 18M10.6 5.1A10 10 0 0 1 12 5c6.5 0 10 7 10 7a17 17 0 0 1-3 3.8M6.6 6.6A17 17 0 0 0 2 12s3.5 7 10 7a9.6 9.6 0 0 0 4.4-1"/><path d="M9.9 9.9a3 3 0 0 0 4.2 4.2"/>'),
   filter: sv('<path d="M4 5h16l-6 8v6l-4-2v-4z"/>'),
   restore: sv('<path d="M3 12a9 9 0 1 0 3-6.7L3 8"/><path d="M3 3v5h5"/>'),
+  bars: sv('<path d="M5 20V11M12 20V5M19 20v-6M3 20h18"/>'),
   download: sv('<path d="M12 4v11M7 10l5 5 5-5M5 20h14"/>'),
   upload: sv('<path d="M12 20V9M7 14l5-5 5 5M5 4h14"/>'),
   doc: sv('<path d="M6 3h8l4 4v14H6z"/><path d="M14 3v4h4M9 13h6M9 17h6"/>'),
@@ -355,6 +356,29 @@ Object.assign(T.cs,{
   tasks:'Úkoly', next7:'Příštích 7 dní', noDate:'Bez termínu', byDate:'Podle termínu', byPri:'Podle důležitosti', doneOne:'Označeno jako hotové',
   noTasks:'Nic nečeká', noTasksSub:'Tady uvidíš nehotové seznamy, poznámky s termínem a poznámky s vyšší důležitostí ze všech vláken.'
 });
+/* expenses thread (1.8.0) */
+Object.assign(T.en,{
+  expenses:'Expenses', expName:'Expenses', expThread:'Expenses thread',
+  expThreadSub:'Write "food 250" or "rest 500 hoe". Totals, a monthly summary and an Excel export.',
+  expOn:'Expenses thread is on', expOff:'Expenses thread archived (nothing is deleted)',
+  expCats:'Categories', expSummary:'Summary', expExport:'Export to Excel',
+  expMonth:m=>`${m}`, expTotal:'Total', expVsPrev:d=>`Compared with last month: ${d}`, expNoneMonth:'No expenses this month.',
+  expExMonth:'Export month', expExYear:'Export year', expExAll:'Export all', expNone:'No expenses in this period.',
+  expWhich:w=>`Which category is “${w}”?`, expUnknown:w=>`Unknown category “${w}”. Fix it, or save it as a plain note.`,
+  expBadDate:d=>`The date “${d}” is not valid or is in the future.`, expSaveNote:'Save as note',
+  expBad:'not recognised', expClose:'Close'
+});
+Object.assign(T.cs,{
+  expenses:'Výdaje', expName:'Výdaje', expThread:'Vlákno Výdaje',
+  expThreadSub:'Piš „food 250“ nebo „rest 500 motyka“. Součty, měsíční souhrn a export do Excelu.',
+  expOn:'Vlákno Výdaje je zapnuté', expOff:'Vlákno Výdaje je v archivu (nic se nesmazalo)',
+  expCats:'Kategorie', expSummary:'Souhrn', expExport:'Export do Excelu',
+  expMonth:m=>`${m}`, expTotal:'Celkem', expVsPrev:d=>`Proti minulému měsíci: ${d}`, expNoneMonth:'Tento měsíc žádné výdaje.',
+  expExMonth:'Export měsíce', expExYear:'Export roku', expExAll:'Export všeho', expNone:'V tomto období nejsou žádné výdaje.',
+  expWhich:w=>`Kterou kategorii myslíš „${w}“?`, expUnknown:w=>`Neznámá kategorie „${w}“. Oprav ji, nebo zprávu ulož jako obyčejnou poznámku.`,
+  expBadDate:d=>`Datum „${d}“ není platné nebo je v budoucnosti.`, expSaveNote:'Uložit jako poznámku',
+  expBad:'nerozpoznáno', expClose:'Zavřít'
+});
 function t(k,...a){ const L=T[S.settings.lang]||T.en; const v=L[k]!==undefined?L[k]:T.en[k]; return typeof v==='function'?v(...a):v; }
 function loc(){ return S.settings.lang==='cs'?'cs-CZ':'en-GB'; }
 
@@ -401,7 +425,7 @@ function nativeInfo(){ try{ return JSON.parse(NATIVE.info()); }catch(e){ return 
 function b64(u8){ let s=''; for(let i=0;i<u8.length;i+=0x8000) s+=String.fromCharCode.apply(null, u8.subarray(i,i+0x8000)); return btoa(s); }
 const DEFAULT_SETTINGS = {theme:null, lang:'en', lastBackup:null, nudgeSnooze:null, recent:[], welcome:false};
 
-const APP_VERSION = '1.7.7';
+const APP_VERSION = '1.8.0';
 const DEFAULT_THREADS = [
   ['Inbox','📥','gray',{system:'inbox',pinned:true}],['Work','💼','blue'],['Home','🏠','purple'],['Shopping','🛒','pink'],['Ideas','💡','indigo'],
   ['Korean','🇰🇷','teal'],['Welsh','🏴󠁧󠁢󠁷󠁬󠁳󠁿','teal'],['Claude','✳️','slate'],['Copilot','🧭','slate'],['AI general','🤖','slate'],
@@ -441,10 +465,10 @@ function sanitizeData(data){
   const fixId = v => { if(typeof v==='string' && RE_ID.test(v)) return v; if(typeof v!=='string') return uid(); if(!idMap.has(v)) idMap.set(v, uid()); return idMap.get(v); };
   const threads = (Array.isArray(data.threads)?data.threads:[]).filter(x=>x && typeof x==='object').map(x=>({
     id:fixId(x.id), name:str(x.name,200)||'?', emoji:x.emoji?str(x.emoji,16):null, color:colorOf(x.color)?x.color:null,
-    system:x.system==='inbox'?'inbox':undefined, pinned:!!x.pinned, pinnedAt:num(x.pinnedAt), archived:!!x.archived, hideDone:!!x.hideDone,
+    system:x.system==='inbox'?'inbox':undefined, kind:x.kind==='expenses'?'expenses':undefined, pinned:!!x.pinned, pinnedAt:num(x.pinnedAt), archived:!!x.archived, hideDone:!!x.hideDone,
     createdAt:num(x.createdAt,Date.now()), lastActivity:num(x.lastActivity,Date.now()), deletedAt:num(x.deletedAt), updatedAt:num(x.updatedAt)
   }));
-  threads.forEach(x=>{ if(!x.system) delete x.system; if(x.deletedAt===null) delete x.deletedAt; if(x.updatedAt===null) delete x.updatedAt; });
+  threads.forEach(x=>{ if(!x.system) delete x.system; if(!x.kind) delete x.kind; if(x.deletedAt===null) delete x.deletedAt; if(x.updatedAt===null) delete x.updatedAt; });
   const tids = new Set(threads.map(x=>x.id));
   const notes = (Array.isArray(data.notes)?data.notes:[]).filter(n=>n && typeof n==='object').map(n=>{
     const o = {
@@ -470,7 +494,7 @@ function sanitizeData(data){
     theme:['light','dark','time'].includes(s.theme)?s.theme:null, lang:s.lang==='cs'?'cs':'en', lastBackup:num(s.lastBackup), nudgeSnooze:num(s.nudgeSnooze),
     recent:(Array.isArray(s.recent)?s.recent:[]).filter(x=>tids.has(x)).slice(0,5), kbOffset:num(s.kbOffset), kbHint:!!s.kbHint, welcome:!!s.welcome,
     backupEncrypt:!!s.backupEncrypt, backupSnooze:num(s.backupSnooze), notifAsked:!!s.notifAsked, updCheck:num(s.updCheck),
-    tasksSort:s.tasksSort==='pri'?'pri':'date',
+    tasksSort:s.tasksSort==='pri'?'pri':'date', expBar:!!s.expBar,
     themeOv:(s.themeOv && ['light','dark'].includes(s.themeOv.v) && num(s.themeOv.until)!==null) ? {v:s.themeOv.v, until:s.themeOv.until} : null
   };
   return {threads, notes, settings, tombs:cleanTombs(data.tombs), epoch:cleanEpoch(data.epoch)};
@@ -933,6 +957,8 @@ function renderSettings(){
       <button class="it" data-act="import"><span class="ic">${I.upload}</span><div class="grow">${t('restoreFile')}<div class="small">${t('restoreSub')}</div></div></button>
       <button class="it" data-act="export-md"><span class="ic">${I.doc}</span><div class="grow">${t('exportMd')}<div class="small">${t('exportMdSub')}</div></div></button>
     </div>
+    <div class="section-h">${t('expenses')}</div>
+    <div class="grp"><button class="it" data-act="exp-toggle" role="switch" aria-checked="${!!(expThread() && !expThread().archived)}"><span class="ic" style="font-size:18px">💰</span><div class="grow">${t('expThread')}<div class="small">${t('expThreadSub')}</div></div><span class="chk">${expThread() && !expThread().archived ? I.checkL : ''}</span></button></div>
     ${syncSettingsHTML()}
     ${NATIVE ? nativeSettingsHTML() : ''}
     <div class="grp"><div class="it"><div class="grow small" style="margin:0" id="stUse">&nbsp;</div></div></div>
@@ -953,12 +979,12 @@ function renderRight(){
   }
   if(shownThread!==th.id || !R.querySelector('#msgs')){
     shownThread = th.id;
-    R.innerHTML = `<header class="hdr" id="thHdr"></header>${knot()}<div id="pinSlot"></div><div id="filterSlot"></div><div class="msgs" id="msgs"><div class="msgs-inner" id="msgsIn"></div></div><div id="compSlot"></div>`;
+    R.innerHTML = `<header class="hdr" id="thHdr"></header>${knot()}<div id="expSlot"></div><div id="pinSlot"></div><div id="filterSlot"></div><div class="msgs" id="msgs"><div class="msgs-inner" id="msgsIn"></div></div><div id="compSlot"></div>`;
     renderComposer(true);
-    renderThreadHeader(); renderPinbar(); renderFilterbar(); renderMessages(true);
+    renderThreadHeader(); renderExpbar(); renderPinbar(); renderFilterbar(); renderMessages(true);
     return;
   }
-  renderThreadHeader(); renderPinbar(); renderFilterbar(); renderMessages(false); renderComposer(false);
+  renderThreadHeader(); renderExpbar(); renderPinbar(); renderFilterbar(); renderMessages(false); renderComposer(false);
 }
 function renderThreadHeader(){
   const th = thread(ui.threadId), c=counts(th.id), h=$('#thHdr'); if(!h) return;
@@ -976,7 +1002,8 @@ function renderThreadHeader(){
   h.innerHTML = `<div class="hdr-row">
     <button class="ib back-thread" data-act="back" aria-label="Back">${I.back}</button>
     ${avatar(th)}
-    <div class="ttl clickable" data-act="edit-thread"><div class="name">${esc(th.name)}</div><div class="sub">${th.archived?t('archived')+' · ':''}${t('notesN',c.total)} · ${t('openN',c.open)}</div></div>
+    <div class="ttl clickable" data-act="edit-thread"><div class="name">${esc(th.name)}</div><div class="sub">${th.archived?t('archived')+' · ':''}${isExpThread(th) ? esc(expHeaderSub(th)) : t('notesN',c.total)+' · '+t('openN',c.open)}</div></div>
+    ${isExpThread(th) ? `<button class="ib" data-act="exp-summary" title="${t('expSummary')}" aria-label="${t('expSummary')}">${I.bars}</button>` : ''}
     <button class="ib" data-act="thread-search" aria-label="Search">${I.search}</button>
     ${themeBtn()}
     <button class="ib" data-act="thread-menu" aria-label="Menu">${I.more}</button></div>`;
@@ -1008,9 +1035,12 @@ function renderMessages(toBottom){
   if(ui.filter && ui.filter.size) ns = ns.filter(n=>ui.filter.has(n.priority));
   const light = effTheme()==='light';
   let h='', lastDay=null, firstOfDay=false;
+  // expenses thread: the day's total (expenses dated that day) beside the date
+  const daySum = isExpThread(th) ? expItems(th).reduce((m,x)=>(m[x.date]=(m[x.date]||0)+x.cents, m), {}) : null;
   ns.forEach(n=>{
     const d=startOfDay(n.createdAt);
-    if(d!==lastDay){ lastDay=d; firstOfDay=true; h+=`<div class="day">${orn(12)}<span>${esc(dayLabel(n.createdAt))}</span>${orn(12)}</div>`; }
+    if(d!==lastDay){ lastDay=d; firstOfDay=true; const ds=daySum && daySum[ymd(new Date(d))];
+      h+=`<div class="day">${orn(12)}<span>${esc(dayLabel(n.createdAt))}${ds!==undefined && daySum?' · '+fmtKc(ds):''}</span>${orn(12)}</div>`; }
     h += noteHTML(n, light && firstOfDay);
     firstOfDay=false;
   });
@@ -1030,6 +1060,8 @@ function noteHTML(n, dropcap){
   if(n.type==='list'){
     if(n.title) body += `<div class="ltitle">${esc(n.title)}</div>`;
     body += n.items.map(it=>`<div class="litem ${it.done?'ck':''}" data-item="${it.id}"><span class="box">${it.done?I.checkS:''}</span><span>${linkify(it.text)}</span></div>`).join('');
+  } else if(n.text && isExpThread(thread(n.threadId)) && expOfNote(n)){
+    body += expHTML(expOfNote(n), n);
   } else if(n.text){
     let txt = linkify(n.text);
     const m = dropcap && !n.photo && !(n.attachments||[]).some(a=>a.thumb) && n.text.match(/^([A-Za-zÀ-ž][^\s]*)([\s\S]*)$/);
@@ -1081,13 +1113,14 @@ function renderComposer(fresh){
       <div class="ppreview hidden" id="cPhoto"></div>
       <div class="prirow" id="cPri"></div>
       <input id="cTitle" class="ltinput hidden" maxlength="120">
+      <div class="expsug hidden" id="cSug"></div>
       <div class="crow">
         <button class="cbtn cplus" data-act="comp-plus" aria-label="${t('addWhat')}" title="${t('addWhat')}">${I.plus}</button>
         <textarea id="cInput" class="cinput" rows="1" enterkeyhint="${isFine()?'send':'enter'}"></textarea>
         <button class="cbtn csend" id="cSend" data-act="send" aria-label="Send">${I.send}</button>
       </div></div></div>`;
     const inp=$('#cInput');
-    inp.addEventListener('input',()=>{ autoGrow(inp); updateSend(); });
+    inp.addEventListener('input',()=>{ autoGrow(inp); updateSend(); updateExpSug(); });
     inp.addEventListener('keydown',e=>{
       if(e.key==='Enter' && !e.shiftKey && !e.isComposing && isFine()){ e.preventDefault(); sendNote(); }
       else if(e.key==='Escape' && ui.comp.editing){ e.preventDefault(); cancelEdit(); }
@@ -1114,7 +1147,7 @@ function renderComposer(fresh){
   }
   else { pp.classList.add('hidden'); pp.innerHTML=''; }
   $('#cSend').innerHTML = c.editing ? I.checkL : I.send;
-  updateSend();
+  updateSend(); updateExpSug();
 }
 function autoGrow(el){
   const box=$('#msgs'); const keep = box ? box.scrollTop : 0;
@@ -1170,7 +1203,7 @@ document.addEventListener('pointermove', e=>{
 document.addEventListener('pointerup', e=>{ if(kbDrag && e.pointerId===kbDrag.pid){ kbDrag=null; persist(); const i=$('#cInput'); if(i && !isComposerFocused()) i.focus(); } }, true);
 function updateSend(){ const b=$('#cSend'), i=$('#cInput'); if(!b||!i) return; b.disabled = !!ui.sending || (!i.value.trim() && !ui.comp.photo && !ui.comp.atts.length && !($('#cTitle')&&$('#cTitle').value.trim())); }
 function resetComposer(){
-  ui.comp = {pri:1, mode:'text', photo:null, atts:[], editing:null, due:null, replyTo:null};
+  ui.comp = {pri:1, mode:'text', photo:null, atts:[], editing:null, due:null, replyTo:null, expForce:false};
   const i=$('#cInput'); if(i){ i.value=''; autoGrow(i); } const tl=$('#cTitle'); if(tl) tl.value='';
 }
 
@@ -1207,6 +1240,7 @@ async function sendNoteNow(){
   } else {
     const text=raw.replace(/\s+$/,'').replace(/^\n+/,'');
     if(!text.trim() && !c.photo && !c.atts.length){ return; }
+    if(isExpThread(th) && !expCheckSend(text, c.editing && note(c.editing) ? note(c.editing).createdAt : Date.now())) return;
     const attachments = await storeCompAtts(c); if(!attachments) return;
     if(c.editing){
       const n=note(c.editing); if(!n) return; pushHistory(n);
@@ -1536,6 +1570,7 @@ function threadMenu(id, fromList){
     items.push({icon:th.hideDone?I.eye:I.eyeOff,label:th.hideDone?t('showDone'):t('hideDone'),fn:()=>{ th.hideDone=!th.hideDone; commit(); }});
     items.push({icon:I.filter,label:t('filterPri'),check:!!ui.filter,fn:()=>{ ui.filter = ui.filter?null:new Set(); render(); }});
     items.push({icon:I.cal,label:t('dates'),fn:()=>{ ui.agTab='dates'; goLeft('agenda'); }});
+    if(isExpThread(th)){ items.push({icon:I.bars,label:t('expSummary'),fn:expSummary}); items.push({icon:I.download,label:t('expExport'),fn:expSummary}); }
     if(!th.archived) items.push({icon:I.select,label:t('selectNotes'),fn:()=>enterSelect(null)});
   }
   if(!th.archived){
@@ -2193,6 +2228,265 @@ function ensureInbox(){
 }
 
 /* =========================================================
+   Expenses (1.8.0): one thread with kind 'expenses', switched on in Backup & settings.
+   Every line "[d.m.] category amount [note]" of a text note in it is one expense. Nothing else is stored:
+   bubbles, totals, the summary and the XLSX export are worked out from the notes' text each time, so editing
+   or deleting a note changes them too, and sync needs nothing new. The categories are fixed; a category can be
+   written whole or as any prefix that names only one of them. Amounts are kept in hundredths (haléře).
+   ========================================================= */
+const EXP_CATS = [['food','🛒'],['treats','🍦'],['travel','🚆'],['subs','🔁'],['care','💊'],['pals','🍻'],['film','🎬'],['bike','🚲'],['tribe','👪'],['rent','🏠'],['rest','📦']];
+const EXP_NAMES = EXP_CATS.map(c=>c[0]);
+const RE_EXP = /^\s*(?:(\d{1,2})\.\s?(\d{1,2})\.?\s+)?([A-Za-z]+)\s+(-?\d+(?:[.,]\d{1,2})?)(?:\s+(.*?))?\s*$/;
+const expEmoji = c => (EXP_CATS.find(x=>x[0]===c)||[])[1]||'';
+// the short form shown in the category bar: the first letter where it is unique, else the first three
+const expShort = c => EXP_NAMES.filter(x=>x[0]===c[0]).length===1 ? c[0] : c.slice(0,3);
+const expCands = w => { w=w.toLowerCase(); return EXP_NAMES.includes(w) ? [w] : EXP_NAMES.filter(x=>x.startsWith(w)); };
+function expThread(){ return S.threads.find(x=>x.kind==='expenses' && !x.deletedAt) || null; }
+const isExpThread = th => !!th && th.kind==='expenses';
+function fmtKc(cents){ return (cents/100).toLocaleString(loc(), {minimumFractionDigits:cents%100?2:0, maximumFractionDigits:2}) + ' Kč'; }
+function fmtDm(date){ const [,m,d]=date.split('-').map(Number); return `${d}. ${m}.`; }
+// one line → null (not an expense: no "word number") | {cat, cents, note, date} | {err:'unknown'|'amb'|'date', word, cands, raw}
+function expLine(line, baseTs){
+  const m=line.match(RE_EXP); if(!m) return null;
+  const word=m[3], cands=expCands(word);
+  if(!cands.length) return {err:'unknown', word};
+  if(cands.length>1) return {err:'amb', word, cands};
+  const base=new Date(baseTs); let date=ymd(base);
+  if(m[1]){
+    const d=+m[1], mo=+m[2]; let y=base.getFullYear();
+    const ok = yy => { const x=new Date(yy, mo-1, d); return x.getMonth()===mo-1 && x.getDate()===d ? x : null; };
+    let x=ok(y);
+    if(x && x.getTime()>startOfDay(baseTs)){ x = mo-1>base.getMonth() ? ok(y-1) : null; }   // "8.12." written in January = last December
+    if(!x) return {err:'date', word, raw:`${m[1]}.${m[2]}.`};
+    date=ymd(x);
+  }
+  const cents=Math.round(parseFloat(m[4].replace(',','.'))*100);
+  return {cat:cands[0], cents, note:(m[5]||'').trim(), date};
+}
+const expCache=new Map();
+// a note → its lines: [{kind:'item', …expense} | {kind:'bad', text, e} | {kind:'plain', text}]
+function expOfNote(n){
+  if(n.type!=='text' || !n.text) return null;
+  const key=n.text+'\u0000'+n.createdAt, c=expCache.get(n.id); if(c && c.key===key) return c.v;
+  const lines=n.text.split('\n').map(text=>{ const e=expLine(text, n.createdAt); return !e ? {kind:'plain', text} : e.err ? {kind:'bad', text, e} : Object.assign({kind:'item'}, e); });
+  const v = lines.some(l=>l.kind!=='plain') ? lines : null;
+  expCache.set(n.id, {key, v}); return v;
+}
+// all expenses of the thread, oldest first: {date, cat, cents, note, ts, nid}
+function expItems(th){
+  if(!th) return [];
+  const out=[];
+  liveNotes(th.id).forEach(n=>{ const ls=expOfNote(n); if(ls) ls.forEach(l=>{ if(l.kind==='item') out.push({date:l.date, cat:l.cat, cents:l.cents, note:l.note, ts:n.createdAt, nid:n.id}); }); });
+  return out.sort((a,b)=>a.date<b.date?-1:a.date>b.date?1:a.ts-b.ts);
+}
+const expSum = (items, pre) => items.reduce((s,x)=>s+(!pre || x.date.startsWith(pre) ? x.cents : 0), 0);
+function monthName(y, m){ const s=new Date(y, m, 1).toLocaleDateString(loc(), {month:'long'}); return s.charAt(0).toUpperCase()+s.slice(1); }
+const monthKey = (y,m) => `${y}-${String(m+1).padStart(2,'0')}`;
+function expHeaderSub(th){ const d=new Date(); return `${monthName(d.getFullYear(), d.getMonth())}: ${fmtKc(expSum(expItems(th), monthKey(d.getFullYear(), d.getMonth())))}`; }
+function expHTML(lines, n){
+  const day=ymd(new Date(n.createdAt));
+  return lines.map(l=>{
+    if(l.kind==='plain') return l.text.trim() ? `<p class="txt">${linkify(l.text)}</p>` : '';
+    if(l.kind==='bad') return `<div class="exp bad"><span class="ee">⚠️</span><span class="en">${esc(l.text.trim())}</span><small>${t('expBad')}</small></div>`;
+    return `<div class="exp"><span class="ee">${expEmoji(l.cat)}</span><b>${l.cat}</b><span class="ea">${fmtKc(l.cents)}</span>${l.note?`<span class="en">· ${esc(l.note)}</span>`:''}${l.date!==day?`<small class="ed">${fmtDm(l.date)}</small>`:''}</div>`;
+  }).join('');
+}
+// category bar under the thread header (tap folds it; remembered)
+function renderExpbar(){
+  const slot=$('#expSlot'); if(!slot) return;
+  const th=thread(ui.threadId);
+  if(!isExpThread(th) || th.archived){ slot.innerHTML=''; return; }
+  const folded=!!S.settings.expBar;
+  slot.innerHTML = `<div class="expbar ${folded?'folded':''}" data-act="exp-bar" role="button" aria-expanded="${!folded}">${folded
+    ? `<span class="expcat">${EXP_CATS.slice(0,4).map(c=>c[1]).join('')}…</span><span>${t('expCats')}</span>`
+    : EXP_CATS.map(([c,e])=>`<span class="expcat" title="${c}">${e} <b>${expShort(c)}</b></span>`).join('')}</div>`;
+}
+// suggestions above the keyboard while a category is being typed and is not yet clear
+function updateExpSug(){
+  const box=$('#cSug'), inp=$('#cInput'); if(!box||!inp) return;
+  const th=thread(ui.threadId);
+  let cands=[];
+  if(isExpThread(th) && ui.comp.mode==='text'){
+    const v=inp.value, pos=inp.selectionEnd, ls=v.lastIndexOf('\n', pos-1)+1, le=v.indexOf('\n', pos), lineEnd = le<0 ? v.length : le;
+    const m = pos===lineEnd && v.slice(ls, pos).match(/^(\s*(?:\d{1,2}\.\s?\d{1,2}\.?\s+)?)([A-Za-z]+)$/);
+    if(m){ const c=expCands(m[2]); if(c.length>1) cands=c; }
+  }
+  box.classList.toggle('hidden', !cands.length);
+  box.innerHTML = cands.map(c=>`<button type="button" data-sug="${c}">${expEmoji(c)} ${c}</button>`).join('');
+}
+function applyExpSug(cat){
+  const inp=$('#cInput'); if(!inp) return;
+  const v=inp.value, pos=inp.selectionEnd, ls=v.lastIndexOf('\n', pos-1)+1;
+  const head=v.slice(ls, pos).replace(/[A-Za-z]+$/, cat+' ');
+  inp.value = v.slice(0, ls) + head + v.slice(pos);
+  const p=ls+head.length; inp.focus(); inp.setSelectionRange(p, p);
+  autoGrow(inp); updateSend(); updateExpSug();
+}
+['mousedown','touchend','click'].forEach(ev=>document.addEventListener(ev, e=>{
+  const b=e.target.closest && e.target.closest('#cSug [data-sug]'); if(!b) return;
+  e.preventDefault();             // keeps the keyboard open
+  if(ev!=='mousedown') applyExpSug(b.dataset.sug);
+}, {capture:true, passive:false}));
+/* before a note is saved in the expenses thread: true = save it. An ambiguous category asks which one is meant
+   (the word is replaced and the note sent again); an unknown category or a bad date stops with a warning. */
+function expCheckSend(text, baseTs){
+  if(ui.comp.expForce){ ui.comp.expForce=false; return true; }
+  const lines=text.split('\n');
+  for(let i=0;i<lines.length;i++){
+    const e=expLine(lines[i], baseTs); if(!e || !e.err) continue;
+    if(e.err==='amb'){
+      sheet(t('expWhich', e.word), e.cands.map(c=>({icon:`<span style="font-size:18px">${expEmoji(c)}</span>`, label:c, fn:()=>{
+        lines[i]=lines[i].replace(new RegExp('^(\\s*(?:\\d{1,2}\\.\\s?\\d{1,2}\\.?\\s+)?)'+e.word), '$1'+c);
+        const inp=$('#cInput'); if(inp){ inp.value=lines.join('\n'); autoGrow(inp); } sendNote(); }})));
+      return false;
+    }
+    snack(e.err==='date' ? t('expBadDate', e.raw) : t('expUnknown', e.word), t('expSaveNote'), ()=>{ ui.comp.expForce=true; sendNote(); }, 8000);
+    return false;
+  }
+  return true;
+}
+function expToggle(){
+  const th=expThread();
+  if(th && !th.archived){ th.archived=true; th.pinned=false; th.pinnedAt=null; if(ui.threadId===th.id && !isWide()){ ui.showThread=false; ui.threadId=null; } commit(); snack(t('expOff')); return; }
+  if(th) th.archived=false;
+  else S.threads.push({id:uid(), name:t('expName'), emoji:'💰', color:null, kind:'expenses', pinned:false, pinnedAt:null, archived:false, hideDone:false, createdAt:Date.now(), lastActivity:Date.now()});
+  commit(); snack(t('expOn'));
+}
+/* ---------- summary: one month, total per category, compared with the month before ---------- */
+function expSummary(){
+  const th=expThread(); if(!th) return;
+  const d=new Date(); let y=d.getFullYear(), m=d.getMonth();
+  const ov=overlay(`<div class="dlg expsum" role="dialog"></div>`, true);
+  const draw=()=>{
+    const items=expItems(th), k=monthKey(y,m), pk=monthKey(m?y:y-1, m?m-1:11);
+    const tot=expSum(items,k), prev=expSum(items,pk);
+    const rows=EXP_CATS.map(([c,e])=>{ const s=items.reduce((a,x)=>a+(x.cat===c && x.date.startsWith(k)?x.cents:0),0), p=items.reduce((a,x)=>a+(x.cat===c && x.date.startsWith(pk)?x.cents:0),0);
+      return `<tr class="${s?'':'zero'}"><td>${e} ${c}</td><td class="num">${fmtKc(s)}</td><td class="num dlt">${s-p? (s-p>0?'+':'')+fmtKc(s-p):''}</td></tr>`; }).join('');
+    const diff=tot-prev;
+    $('.expsum',ov).innerHTML = `<div class="expnav"><button class="ib" data-x="prev" aria-label="‹">‹</button><h3>${monthName(y,m)} ${y}</h3><button class="ib" data-x="next" aria-label="›">›</button></div>
+      ${tot||prev ? `<table class="exptab">${rows}<tr class="tot"><td>${t('expTotal')}</td><td class="num">${fmtKc(tot)}</td><td></td></tr></table>
+      <p class="small">${t('expVsPrev', (diff>0?'+':'')+fmtKc(diff))}</p>` : `<p>${t('expNoneMonth')}</p>`}
+      <div class="btns expbtns"><button class="btn" data-x="xm">${t('expExMonth')}</button><button class="btn" data-x="xy">${t('expExYear')}</button><button class="btn" data-x="xa">${t('expExAll')}</button><button class="btn primary" data-x="close">${t('expClose')}</button></div>`;
+  };
+  draw();
+  ov.addEventListener('click', e=>{ const x=e.target.closest('[data-x]'); if(!x) return;
+    const a=x.dataset.x;
+    if(a==='prev'){ if(m){ m--; } else { m=11; y--; } return draw(); }
+    if(a==='next'){ if(m<11){ m++; } else { m=0; y++; } return draw(); }
+    if(a==='xm') return expExport(monthKey(y,m));
+    if(a==='xy') return expExport(String(y));
+    if(a==='xa') return expExport('');
+    closeOverlay(ov); });
+}
+/* ---------- export: an .xlsx file (Overview by day, Entries one per row, Summary with SUMIFS formulas) ----------
+   Written by hand as a ZIP of XML parts (ZipWriter above); the notes of categories other than rest become cell comments. */
+const xEsc = s => String(s).replace(/[\u0000-\u0008\u000b\u000c\u000e-\u001f]/g,'').replace(/[&<>"]/g, c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
+function xCol(i){ let s=''; i++; while(i){ const r=(i-1)%26; s=String.fromCharCode(65+r)+s; i=Math.floor((i-1)/26); } return s; }
+const xSerial = date => { const [y,m,d]=date.split('-').map(Number); return Date.UTC(y,m-1,d)/DAY + 25569; };
+// cell: number | string | {d:date} | {h:header text} | {f:formula, v:value, b?:bold} | {n:number, b:true}
+function xCell(ref, c){
+  if(c===null || c===undefined || c==='') return '';
+  if(typeof c==='number') return `<c r="${ref}"><v>${c}</v></c>`;
+  if(typeof c==='string') return `<c r="${ref}" t="inlineStr"><is><t xml:space="preserve">${xEsc(c)}</t></is></c>`;
+  if(c.d) return `<c r="${ref}" s="1"><v>${xSerial(c.d)}</v></c>`;
+  if(c.h!==undefined) return `<c r="${ref}" s="2" t="inlineStr"><is><t>${xEsc(c.h)}</t></is></c>`;
+  if(c.f) return `<c r="${ref}"${c.b?' s="2"':''}><f>${xEsc(c.f)}</f><v>${c.v}</v></c>`;
+  return `<c r="${ref}"${c.b?' s="2"':''}><v>${c.n}</v></c>`;
+}
+function xSheet(rows, widths, legacy){
+  const data=rows.map((r,i)=>`<row r="${i+1}">${r.map((c,j)=>xCell(xCol(j)+(i+1), c)).join('')}</row>`).join('');
+  return `<?xml version="1.0" encoding="UTF-8" standalone="yes"?>\n<worksheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main" xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships">`
+    + `<sheetViews><sheetView workbookViewId="0"><pane ySplit="1" topLeftCell="A2" activePane="bottomLeft" state="frozen"/></sheetView></sheetViews>`
+    + `<cols>${widths.map((w,i)=>`<col min="${i+1}" max="${i+1}" width="${w}" customWidth="1"/>`).join('')}</cols>`
+    + `<sheetData>${data}</sheetData>${legacy?'<legacyDrawing r:id="rId2"/>':''}</worksheet>`;
+}
+function xComments(list){
+  const cm = `<?xml version="1.0" encoding="UTF-8" standalone="yes"?>\n<comments xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main"><authors><author>MemoChat</author></authors><commentList>`
+    + list.map(c=>`<comment ref="${xCol(c.col)}${c.row+1}" authorId="0"><text><r><t xml:space="preserve">${xEsc(c.text)}</t></r></text></comment>`).join('') + `</commentList></comments>`;
+  const vml = `<xml xmlns:v="urn:schemas-microsoft-com:vml" xmlns:o="urn:schemas-microsoft-com:office:office" xmlns:x="urn:schemas-microsoft-com:office:excel">`
+    + `<o:shapelayout v:ext="edit"><o:idmap v:ext="edit" data="1"/></o:shapelayout>`
+    + `<v:shapetype id="_x0000_t202" coordsize="21600,21600" o:spt="202" path="m,l,21600r21600,l21600,xe"><v:stroke joinstyle="miter"/><v:path gradientshapeok="t" o:connecttype="rect"/></v:shapetype>`
+    + list.map((c,i)=>`<v:shape id="_x0000_s${1025+i}" type="#_x0000_t202" style="position:absolute;margin-left:80pt;margin-top:2pt;width:120pt;height:40pt;z-index:${i+1};visibility:hidden" fillcolor="#ffffe1" o:insetmode="auto"><v:fill color2="#ffffe1"/><v:shadow on="t" color="black" obscured="t"/><v:path o:connecttype="none"/><v:textbox style="mso-direction-alt:auto"><div style="text-align:left"></div></v:textbox><x:ClientData ObjectType="Note"><x:MoveWithCells/><x:SizeWithCells/><x:Anchor>${c.col+1}, 15, ${c.row}, 2, ${c.col+3}, 15, ${c.row+3}, 16</x:Anchor><x:AutoFill>False</x:AutoFill><x:Row>${c.row}</x:Row><x:Column>${c.col}</x:Column></x:ClientData></v:shape>`).join('')
+    + `</xml>`;
+  return {cm, vml};
+}
+// items → the three sheets as rows (exported for the tests through window.__mc)
+function expBook(items){
+  const cats=EXP_NAMES, restCol=cats.indexOf('rest')+1;
+  // Overview: one row per day, another row only when a category comes again that day
+  const ov=[[{h:'Date'}, ...cats.map(c=>({h:c})), {h:'rest note'}]], comments=[];
+  const days=[...new Set(items.map(x=>x.date))];
+  days.forEach(day=>{
+    const by={}; items.filter(x=>x.date===day).forEach(x=>(by[x.cat]=by[x.cat]||[]).push(x));
+    const n=Math.max(...Object.values(by).map(a=>a.length));
+    for(let r=0;r<n;r++){
+      const row=[{d:day}];
+      cats.forEach((c,j)=>{ const x=(by[c]||[])[r]; row.push(x ? x.cents/100 : '');
+        if(x && x.note && c!=='rest') comments.push({row:ov.length, col:j+1, text:x.note}); });
+      const rx=(by.rest||[])[r]; row.push(rx && rx.note ? rx.note : '');
+      ov.push(row);
+    }
+  });
+  const last=ov.length;
+  if(last>1) ov.push([{h:'Total'}, ...cats.map((c,j)=>{ const col=xCol(j+1); return {f:`SUM(${col}2:${col}${last})`, v:items.reduce((s,x)=>s+(x.cat===c?x.cents:0),0)/100, b:true}; }), '']);
+  // Entries
+  const en=[[{h:'Date'},{h:'Category'},{h:'Amount'},{h:'Note'}], ...items.map(x=>[{d:x.date}, x.cat, x.cents/100, x.note])];
+  // Summary: months × categories, formulas over Entries (cached values filled in)
+  const months=[...new Set(items.map(x=>x.date.slice(0,7)))];
+  const su=[[{h:'Month'}, ...cats.map(c=>({h:c})), {h:'Total'}]];
+  months.forEach((mk,i)=>{
+    const [y,m]=mk.split('-').map(Number), ny=m===12?y+1:y, nm=m===12?1:m+1;
+    const row=[mk];
+    cats.forEach(c=>row.push({f:`SUMIFS(Entries!$C:$C,Entries!$B:$B,"${c}",Entries!$A:$A,">="&DATE(${y},${m},1),Entries!$A:$A,"<"&DATE(${ny},${nm},1))`,
+      v:items.reduce((s,x)=>s+(x.cat===c && x.date.startsWith(mk)?x.cents:0),0)/100}));
+    row.push({f:`SUM(B${i+2}:${xCol(cats.length)}${i+2})`, v:items.reduce((s,x)=>s+(x.date.startsWith(mk)?x.cents:0),0)/100, b:true});
+    su.push(row);
+  });
+  if(months.length) su.push([{h:'Total'}, ...[...cats, 'Total'].map((c,j)=>{ const col=xCol(j+1); return {f:`SUM(${col}2:${col}${months.length+1})`, v:items.reduce((s,x)=>s+(c==='Total'||x.cat===c?x.cents:0),0)/100, b:true}; })]);
+  return {ov, en, su, comments, restCol};
+}
+async function expXlsx(items){
+  const b=expBook(items), cats=EXP_NAMES.length;
+  const parts=[];
+  const has=b.comments.length>0;
+  parts.push(['[Content_Types].xml', `<?xml version="1.0" encoding="UTF-8" standalone="yes"?>\n<Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types"><Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/><Default Extension="xml" ContentType="application/xml"/><Default Extension="vml" ContentType="application/vnd.openxmlformats-officedocument.vmlDrawing"/>`
+    + `<Override PartName="/xl/workbook.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet.main+xml"/><Override PartName="/xl/styles.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.styles+xml"/>`
+    + [1,2,3].map(i=>`<Override PartName="/xl/worksheets/sheet${i}.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.worksheet+xml"/>`).join('')
+    + (has?`<Override PartName="/xl/comments1.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.comments+xml"/>`:'') + `</Types>`]);
+  parts.push(['_rels/.rels', `<?xml version="1.0" encoding="UTF-8" standalone="yes"?>\n<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships"><Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/officeDocument" Target="xl/workbook.xml"/></Relationships>`]);
+  parts.push(['xl/workbook.xml', `<?xml version="1.0" encoding="UTF-8" standalone="yes"?>\n<workbook xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main" xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships"><sheets>`
+    + ['Overview','Entries','Summary'].map((n,i)=>`<sheet name="${n}" sheetId="${i+1}" r:id="rId${i+1}"/>`).join('') + `</sheets><calcPr calcId="191029" fullCalcOnLoad="1"/></workbook>`]);
+  parts.push(['xl/_rels/workbook.xml.rels', `<?xml version="1.0" encoding="UTF-8" standalone="yes"?>\n<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships">`
+    + [1,2,3].map(i=>`<Relationship Id="rId${i}" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/worksheet" Target="worksheets/sheet${i}.xml"/>`).join('')
+    + `<Relationship Id="rId4" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/styles" Target="styles.xml"/></Relationships>`]);
+  parts.push(['xl/styles.xml', `<?xml version="1.0" encoding="UTF-8" standalone="yes"?>\n<styleSheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main"><numFmts count="1"><numFmt numFmtId="164" formatCode="yyyy-mm-dd"/></numFmts>`
+    + `<fonts count="2"><font><sz val="11"/><name val="Calibri"/></font><font><b/><sz val="11"/><name val="Calibri"/></font></fonts>`
+    + `<fills count="2"><fill><patternFill patternType="none"/></fill><fill><patternFill patternType="gray125"/></fill></fills><borders count="1"><border><left/><right/><top/><bottom/><diagonal/></border></borders>`
+    + `<cellStyleXfs count="1"><xf numFmtId="0" fontId="0" fillId="0" borderId="0"/></cellStyleXfs>`
+    + `<cellXfs count="3"><xf numFmtId="0" fontId="0" fillId="0" borderId="0" xfId="0"/><xf numFmtId="164" fontId="0" fillId="0" borderId="0" xfId="0" applyNumberFormat="1"/><xf numFmtId="0" fontId="1" fillId="0" borderId="0" xfId="0" applyFont="1"/></cellXfs>`
+    + `<cellStyles count="1"><cellStyle name="Normal" xfId="0" builtinId="0"/></cellStyles></styleSheet>`]);
+  parts.push(['xl/worksheets/sheet1.xml', xSheet(b.ov, [12, ...Array(cats).fill(9), 24], has)]);
+  parts.push(['xl/worksheets/sheet2.xml', xSheet(b.en, [12, 10, 10, 32], false)]);
+  parts.push(['xl/worksheets/sheet3.xml', xSheet(b.su, [10, ...Array(cats).fill(9), 11], false)]);
+  if(has){
+    const {cm, vml}=xComments(b.comments);
+    parts.push(['xl/worksheets/_rels/sheet1.xml.rels', `<?xml version="1.0" encoding="UTF-8" standalone="yes"?>\n<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships"><Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/comments" Target="../comments1.xml"/><Relationship Id="rId2" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/vmlDrawing" Target="../drawings/vmlDrawing1.vml"/></Relationships>`]);
+    parts.push(['xl/comments1.xml', cm]);
+    parts.push(['xl/drawings/vmlDrawing1.vml', vml]);
+  }
+  const zip=new ZipWriter(), te=new TextEncoder();
+  for(const [name, xml] of parts) await zip.add(name, async w=>w(te.encode(xml)));
+  return new Blob([zip.finish()], {type:'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet'});
+}
+// pre: 'YYYY-MM' (month), 'YYYY' (year) or '' (all)
+async function expExport(pre){
+  const items=expItems(expThread()).filter(x=>x.date.startsWith(pre));
+  if(!items.length){ snack(t('expNone')); return; }
+  const blob=await expXlsx(items);
+  saveFile(`memochat-expenses-${pre||'all'}.xlsx`, blob);
+}
+
+/* =========================================================
    Events
    ========================================================= */
 document.addEventListener('click', async e=>{
@@ -2215,6 +2509,9 @@ document.addEventListener('click', async e=>{
       case 'backup': return backupDialog();
       case 'import': { const fi=$('#importInput'); fi.value=''; return fi.click(); }
       case 'export-md': return exportMarkdown();
+      case 'exp-toggle': return expToggle();
+      case 'exp-summary': return expSummary();
+      case 'exp-bar': S.settings.expBar=!S.settings.expBar; persist(); return renderExpbar();
       case 'welcome-x': S.settings.welcome=false; return commit();
       case 'lang': S.settings.lang=a.dataset.v; shownThread=null; return commit();
       case 'theme': S.settings.theme=a.dataset.v||null; S.settings.themeOv=null; return commit();
@@ -2521,7 +2818,7 @@ function syncMerge(L, R, o){
     const rIds=new Set(R.threads.map(x=>x.id));
     if(!lNotes.length) lThreads=lThreads.filter(x=>rIds.has(x.id));
     else {
-      const key = x => x.system==='inbox' ? '\u0000inbox' : x.name.trim().toLowerCase();
+      const key = x => x.system==='inbox' ? '\u0000inbox' : x.kind==='expenses' ? '\u0000expenses' : x.name.trim().toLowerCase();
       const byKey=new Map(); R.threads.filter(x=>!x.deletedAt).forEach(x=>{ if(!byKey.has(key(x))) byKey.set(key(x), x.id); });
       const remap=new Map(); lThreads.forEach(x=>{ if(!rIds.has(x.id) && !x.deletedAt && byKey.has(key(x))) remap.set(x.id, byKey.get(key(x))); });
       if(remap.size){ lThreads=lThreads.filter(x=>!remap.has(x.id)); lNotes=lNotes.map(n=>remap.has(n.threadId) ? Object.assign({}, n, {threadId:remap.get(n.threadId), updatedAt:now}) : n); }
@@ -2564,6 +2861,13 @@ function syncMerge(L, R, o){
     const gone=new Set(inboxes.slice(1).map(x=>x.id));
     threads=threads.filter(x=>!gone.has(x.id)); gone.forEach(id=>{ tombs[id]=now; });
     notes=notes.map(n=>gone.has(n.threadId) ? Object.assign({}, n, {threadId:keep.id, updatedAt:now}) : n);
+  }
+  // one expenses thread too (switched on on two devices before they synced): the one with the smallest id stays
+  const exps=threads.filter(x=>x.kind==='expenses' && !x.deletedAt).sort((a,b)=>a.id<b.id?-1:1);
+  if(exps.length>1){
+    const gone=new Set(exps.slice(1).map(x=>x.id));
+    threads=threads.filter(x=>!gone.has(x.id)); gone.forEach(id=>{ tombs[id]=now; });
+    notes=notes.map(n=>gone.has(n.threadId) ? Object.assign({}, n, {threadId:exps[0].id, updatedAt:now}) : n);
   }
   // notes whose thread no longer exists anywhere go to the Inbox
   const tids=new Set(threads.map(x=>x.id));
@@ -3333,6 +3637,7 @@ if(window.__MC_TEST__) window.__mc = {
   get S(){ return S; },
   async save(){ clearTimeout(saveTimer); stampChanges(); await Store.save(S); },
   uid, Store, syncMerge, sanitizeData, syncNow, render,
+  expLine, expItems, expBook, expXlsx, expThread, expToggle,
   cfg(){ return syncCfg; }, busy(){ return syncBusy; }
 };
 

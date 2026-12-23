@@ -4,9 +4,10 @@ Reply to the user in Czech. The user is not a programmer: give GitHub steps one 
 How the app works and how a change is released: `README.md`.
 
 ## Never
-- **The gambling thread ("Bet…", 🎲) was removed for good.** It must never come back: not among the default
-  threads, not in tests, sample data, docs, commit messages or release notes. The owner asked for this explicitly.
-  `scripts/build_sw.py` and the GitHub Actions workflow stop with an error if the word appears anywhere in the repository.
+- **One of the original threads was removed for good and must never come back** (the owner asked for this explicitly): not among
+  the default threads (only those listed below are allowed), not in tests, sample data, docs, commit messages or release notes.
+  Do not name its topic anywhere either.
+  `scripts/build_sw.py` and the GitHub Actions workflow stop with an error if its name appears anywhere in the repository.
 - No personal data (real names, ages, family) and no secrets: signing key (`*.jks`), keystore password, GitHub token,
   pairing code (8 words). The key lives only in Secrets `MEMOCHAT_KEYSTORE` (base64) and `MEMOCHAT_KEYSTORE_PASSWORD`;
   another key = the update does not install over the old app. The workflow checks for keys and tokens;

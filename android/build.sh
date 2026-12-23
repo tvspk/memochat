@@ -60,15 +60,24 @@ else
 fi
 "$BT/apksigner" sign --ks "$KS" --ks-key-alias memochat --ks-pass env:KSPASS --key-pass env:KSPASS \
   --out "$OUT/memochat.apk" "$OUT/aligned.apk"
-"$BT/apksigner" verify --print-certs "$OUT/memochat.apk"
+CERTS="$("$BT/apksigner" verify --print-certs "$OUT/memochat.apk")"
 rm -f "$OUT/release.jks" "$OUT/throwaway.jks"
+echo "$CERTS"
+# Same key as every release so far? Another one would not install over the app people already have, so the build stops here.
+CERT_SHA256=f1bf74a79a348a90fb31de053af56c1ad7be882cd39da648c2d5be737ef8b2b2
+GOT="$(printf '%s\n' "$CERTS" | grep -oE 'certificate SHA-256 digest: [0-9a-f]{64}' | grep -oE '[0-9a-f]{64}$' | sort -u || true)"
+if [ "$RELEASE" = yes ] && [ "$GOT" != "$CERT_SHA256" ]; then
+  rm -f "$OUT/memochat.apk"
+  echo "::error::The APK is signed with a different key (${GOT:-none found}): it would not install over the old app. Nothing is published."; exit 1
+fi
 
 # 5) sanity checks on the finished APK (fail the build if something essential is missing)
 "$BT/aapt2" dump badging "$OUT/memochat.apk" | grep -E "^(package|sdkVersion|targetSdkVersion|uses-permission|application-label|launchable-activity):"
+LIST="$(unzip -l "$OUT/memochat.apk")"   # listed once: "unzip | grep -q" can fail at random with pipefail
 for f in AndroidManifest.xml classes.dex resources.arsc assets/www/index.html assets/www/js/qr.js assets/www/js/app.js assets/www/css/app.css assets/www/fonts/fonts.css; do
-  unzip -l "$OUT/memochat.apk" | grep -q " $f\$" || { echo "MISSING in APK: $f"; exit 1; }
+  grep -q " $f\$" <<< "$LIST" || { echo "MISSING in APK: $f"; exit 1; }
 done
-echo "assets/www files: $(unzip -l "$OUT/memochat.apk" | grep -c ' assets/www/')"
+echo "assets/www files: $(grep -c ' assets/www/' <<< "$LIST")"
 
 cat > "$OUT/version.json" <<EOF
 {"versionCode":$CODE,"versionName":"$VERSION","apk":"https://github.com/tvspk/memochat/releases/download/v$VERSION/memochat.apk"}

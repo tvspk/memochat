@@ -9,7 +9,8 @@ How the app works and how a change is released: `README.md`.
   `scripts/build_sw.py` and the GitHub Actions workflow stop with an error if the word appears anywhere in the repository.
 - No personal data (real names, ages, family) and no secrets: signing key (`*.jks`), keystore password, GitHub token,
   pairing code (8 words). The key lives only in Secrets `MEMOCHAT_KEYSTORE` (base64) and `MEMOCHAT_KEYSTORE_PASSWORD`;
-  another key = the update does not install over the old app. The workflow checks for keys and tokens.
+  another key = the update does not install over the old app. The workflow checks for keys and tokens;
+  `android/build.sh` stops when the certificate is not the original one (SHA-256 `f1bf74a7…f8b2b2`).
 
 ## Build and release
 - No build step: `index.html`, `css/app.css`, `js/app.js` (the whole app), `js/qr.js`. After every change

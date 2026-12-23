@@ -1,6 +1,8 @@
 # Builds the Android app on every push and publishes it as a GitHub release
 # when the version (APP_VERSION in js/app.js) is new. The installed app finds the
 # release through version.json and offers the update.
+# Two separate jobs, each on a clean machine: "tests" install third-party packages, so they get neither the signing key nor
+# write access; "apk" signs and releases, starts only after the tests passed and never installs the test packages. Keep them apart.
 name: Android APK
 
 on:
@@ -9,17 +11,19 @@ on:
   workflow_dispatch:
 
 permissions:
-  contents: write
+  contents: read
 
 concurrency:
   group: apk
   cancel-in-progress: false
 
 jobs:
-  build:
+  tests:
     runs-on: ubuntu-24.04
     steps:
       - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
 
       # a thread that was removed for good must never come back (see CLAUDE.md)
       - name: Check for removed content
@@ -50,7 +54,7 @@ jobs:
 
       - name: Test tools (Playwright with Chromium)
         run: |
-          python3 -m pip install -q playwright==1.63.0 cryptography
+          python3 -m pip install -q playwright==1.63.0 cryptography==51.0.1
           python3 -m playwright install --with-deps chromium
 
       - name: Tests (sync between devices, Android background sync, long notes, storage)
@@ -59,6 +63,21 @@ jobs:
           python3 -u testy/test_synccore.py
           python3 -u testy/test_notes.py
           python3 -u testy/test_storage.py
+
+  apk:
+    needs: tests
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: write   # only for the release
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
 
       - name: Build APK
         env:
